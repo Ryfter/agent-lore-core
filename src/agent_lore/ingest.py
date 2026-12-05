@@ -118,6 +118,14 @@ def _drop_raw(con: duckdb.DuckDBPyConnection, raw: str) -> None:
     for (sid,) in con.execute("SELECT sid FROM sessions WHERE raw_path = ?", [raw]).fetchall():
         _delete_sid(con, sid)
 
+def _drop_unscrubbed(con: duckdb.DuckDBPyConnection) -> None:
+    """Rows stored under older scrub patterns that this run could not re-read are removed rather than kept; the
+    raw file is untouched, so a later run restores them. Judgments are keyed by flag id and are not affected."""
+    for (raw,) in con.execute("SELECT raw_path FROM files WHERE scrub_version IS DISTINCT FROM ?", [SCRUB_VERSION]).fetchall():
+        _drop_raw(con, raw)
+        con.execute("DELETE FROM files WHERE raw_path = ?", [raw])
+
+
 def _exclude(con: duckdb.DuckDBPyConnection, item: _Item, cwd: str | None, digest: str, version: int) -> None:
     """Drop the file's sessions but remember it, with its cwd, so later runs skip it without parsing."""
     raw = str(item.path)
@@ -356,6 +364,7 @@ def ingest(cfg: Config) -> dict[str, int]:
             counts["turns"] += n_turns
             counts["tool_calls"] += n_calls
         counts["pruned"] = _prune(con, {str(item.path) for item in items})
+        _drop_unscrubbed(con)
         counts["context_snapshots"], ctx_errors = _load_context(con, cfg)
         counts["errors"] += ctx_errors
         return counts

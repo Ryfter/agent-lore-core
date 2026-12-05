@@ -222,3 +222,28 @@ def test_stored_text_is_rescrubbed_when_the_patterns_change(tmp_path):
     con.close()
     again = ingest(cfg)
     assert again["skipped"] == 0 and again["sessions"] == 1
+
+
+def test_rows_that_cannot_be_rescrubbed_are_dropped(tmp_path, monkeypatch):
+    from pathlib import Path
+    from agent_lore import ingest as ing
+    from agent_lore.collect import collect
+    from agent_lore.db import connect
+    from tests.test_collect import SRC, _mk
+    home = tmp_path / "home"
+    cfg = Config(machine="m", data_dir=tmp_path / "data", dev_roots=[])
+    _mk(home, "p/s.jsonl", (Path(__file__).parent / "fixtures/claude_code/basic.jsonl").read_text(encoding="utf-8"))
+    collect(cfg, [SRC], home=home)
+    ing.ingest(cfg)
+    con = connect(cfg)
+    con.execute("UPDATE files SET scrub_version = NULL")
+    con.close()
+
+    def boom(path):
+        raise ValueError("unreadable")
+
+    monkeypatch.setitem(ing.PARSERS, "claude_code", boom)
+    assert ing.ingest(cfg)["errors"] == 1
+    con = connect(cfg)
+    assert con.execute("SELECT count(*) FROM turns").fetchone()[0] == 0
+    con.close()

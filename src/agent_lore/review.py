@@ -128,7 +128,7 @@ def _show(cfg: Config, pid: str) -> str:
 
 
 def listing(cfg: Config, status: str | None = "pending") -> list[list]:
-    return [[_line(p["id"]), _line(p["status"]), p["evidence"].get("incidents", "-"), p["evidence"].get("sessions", "-"),
+    return [[_line(p["id"]), _line(p["status"]), _line(p["evidence"].get("incidents", "-")), _line(p["evidence"].get("sessions", "-")),
              _line(label(p)), _line(p["title"])]
             for p in load_all(cfg) if status in (None, p["status"])]
 

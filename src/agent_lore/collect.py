@@ -237,7 +237,8 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
                     if src.snapshot:
                         digest = _collect_snapshot(path, dest, src.drop_tables, row[2] if row and not stale else None)
                         if src.drop_tables:
-                            con.execute("INSERT OR REPLACE INTO sanitized VALUES (?, ?, ?, ?)",
+                            _blank_sidecars(con, cfg.machine, src.agent, rel_s, dest, datetime.now(timezone.utc), week)
+                            con.execute("INSERT OR REPLACE INTO sanitized VALUES (?, ?, ?, ?)",  # only once both are done
                                         [cfg.machine, src.agent, rel_s, _SANITIZER])
                         if digest is None:  # same content: just refresh the signature so the cheap check skips next time
                             con.execute(
