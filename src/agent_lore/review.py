@@ -87,6 +87,10 @@ def _printable(text: str) -> str:
     return "".join(c if c in "\n\t" or c.isprintable() else f"\\u{ord(c):04x}" for c in text)
 
 
+def _line(value) -> str:
+    return _printable(str(value)).replace("\n", " ").replace("\t", " ")
+
+
 def show(cfg: Config, pid: str) -> str:
     return _printable(_show(cfg, pid))
 
@@ -124,8 +128,8 @@ def _show(cfg: Config, pid: str) -> str:
 
 
 def listing(cfg: Config, status: str | None = "pending") -> list[list]:
-    return [[p["id"], p["status"], p["evidence"].get("incidents", "-"), p["evidence"].get("sessions", "-"),
-             label(p), p["title"]]
+    return [[_line(p["id"]), _line(p["status"]), p["evidence"].get("incidents", "-"), p["evidence"].get("sessions", "-"),
+             _line(label(p)), _line(p["title"])]
             for p in load_all(cfg) if status in (None, p["status"])]
 
 

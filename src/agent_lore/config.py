@@ -1,4 +1,5 @@
 from __future__ import annotations
+import re
 import os, sys, tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,6 +64,8 @@ class Config:
 
 def load(path: Path | None = None) -> Config:
     raw = tomllib.loads((path or default_path()).read_text())
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(raw["machine"])):
+        raise ValueError("machine must be a short plain name: letters, digits, . _ -")
     return Config(machine=raw["machine"], data_dir=Path(raw.get("data_dir", "~/AgentTranscripts")).expanduser(),
                   dev_roots=[os.path.expanduser(r) for r in raw.get("dev_roots", [])], lmstudio_url=raw.get("lmstudio_url", "http://localhost:1234/v1"),
                   archive_host=raw.get("archive_host", ""), archive_host_dir=raw.get("archive_host_dir", ""),

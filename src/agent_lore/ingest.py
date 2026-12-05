@@ -11,6 +11,7 @@ import duckdb
 from agent_lore.collect import state_db
 from agent_lore.config import Config
 from agent_lore.db import connect
+from agent_lore.scrub import VERSION as SCRUB_VERSION
 from agent_lore.parsers import PARSERS, PARSER_VERSION, ParseResult, companions, native_id, session_file
 from agent_lore.projects import excluded_cwd, normalize_project
 from agent_lore.scrub import scrub
@@ -126,10 +127,10 @@ def _exclude(con: duckdb.DuckDBPyConnection, item: _Item, cwd: str | None, diges
         con.execute("DELETE FROM files WHERE raw_path = ?", [raw])
         con.execute(
             """
-            INSERT INTO files (raw_path, machine, agent, sha256, parser_version, ingested_at, cwd, excluded)
-            VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)
+            INSERT INTO files (raw_path, machine, agent, sha256, parser_version, ingested_at, cwd, excluded, scrub_version)
+            VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, ?)
             """,
-            [raw, item.machine, item.agent, digest, version, datetime.now(timezone.utc), cwd],
+            [raw, item.machine, item.agent, digest, version, datetime.now(timezone.utc), cwd, SCRUB_VERSION],
         )
         con.execute("COMMIT")
     except Exception:
@@ -158,10 +159,10 @@ def _write(
         con.execute("DELETE FROM files WHERE raw_path = ?", [raw])
         con.execute(
             """
-            INSERT INTO files (raw_path, machine, agent, sha256, parser_version, ingested_at, cwd, excluded, exclude_sig)
-            VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, ?)
+            INSERT INTO files (raw_path, machine, agent, sha256, parser_version, ingested_at, cwd, excluded, exclude_sig, scrub_version)
+            VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, ?, ?)
             """,
-            [raw, item.machine, item.agent, digest, version, now, cwd, sig],
+            [raw, item.machine, item.agent, digest, version, now, cwd, sig, SCRUB_VERSION],
         )
         con.execute("COMMIT")
     except Exception:
@@ -308,12 +309,12 @@ def ingest(cfg: Config) -> dict[str, int]:
                     """
                     SELECT f.sha256, f.parser_version, f.excluded,
                            coalesce(f.cwd, (SELECT any_value(s.cwd) FROM sessions s WHERE s.raw_path = f.raw_path)),
-                           f.exclude_sig
+                           f.exclude_sig, f.scrub_version
                     FROM files f WHERE f.raw_path = ?
                     """,
                     [raw],
                 ).fetchone()
-                if stored is not None and stored[0] == digest and int(stored[1]) == version:
+                if stored is not None and stored[0] == digest and int(stored[1]) == version and stored[5] == SCRUB_VERSION:
                     if stored[4] is not None:  # many sessions: re-parse only when exclude_cwds changed
                         if stored[4] == sig:
                             counts["skipped"] += 1

@@ -41,14 +41,38 @@ def _blank_sidecars(con, machine: str, agent: str, rel: str, dest: Path, when: d
     so empty it; the empty file is archived too and replaces the archive host's copy."""
     for suffix in ("-wal", "-shm"):
         side = dest.with_name(dest.name + suffix)
-        if not side.is_file() or side.stat().st_size == 0:
+        if not side.is_symlink() and not side.is_file():
             continue
+        if side.is_symlink():
+            side.unlink()  # never truncate through a link
         side.write_bytes(b"")
-        con.execute(
-            "UPDATE collected SET size = 0, mtime_ns = 0, sha256 = ?, last_copied = ?, iso_week = ? "
-            "WHERE machine = ? AND agent = ? AND rel_path = ?",
-            [hashlib.sha256(b"").hexdigest(), when, week, machine, agent, rel + suffix],
-        )
+        empty = hashlib.sha256(b"").hexdigest()
+        key = [machine, agent, rel + suffix]
+        row = con.execute("SELECT sha256 FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?", key).fetchone()
+        if row is not None and row[0] == empty:
+            continue
+        first = when if row is None else None
+        if row is None:
+            con.execute("INSERT INTO collected (machine, agent, rel_path, size, mtime_ns, sha256, raw_path, first_seen, "
+                        "last_copied, iso_week) VALUES (?, ?, ?, 0, 0, ?, ?, ?, ?, ?)",
+                        [*key, empty, str(side), first, when, week])
+        else:
+            con.execute("UPDATE collected SET size = 0, mtime_ns = 0, sha256 = ?, last_copied = ?, iso_week = ? "
+                        "WHERE machine = ? AND agent = ? AND rel_path = ?", [empty, when, week, *key])
+
+
+# One row per snapshot written with its tables dropped. A copy made before that (a plain file copy) has no row,
+# so it is snapshotted again even though the source looks unchanged. Bump to force that again.
+_SANITIZER = 1
+_SANITIZED = "CREATE TABLE IF NOT EXISTS sanitized (machine TEXT, agent TEXT, rel_path TEXT, version INT, PRIMARY KEY (machine, agent, rel_path))"
+
+
+def _has_table(path: Path, table: str) -> bool:
+    con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [table]).fetchone() is not None
+    finally:
+        con.close()
 
 
 def state_db(cfg: Config) -> Path:
@@ -181,6 +205,7 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
     week = current_week()
     con = open_state(cfg)
     try:
+        con.execute(_SANITIZED)
         for src in sources:
             try:
                 found = discover(src, home=home)
@@ -199,13 +224,21 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
                         "SELECT size, mtime_ns, sha256 FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?",
                         [cfg.machine, src.agent, rel_s],
                     ).fetchone()
-                    if row is not None and int(row[0]) == size and int(row[1]) == mtime_ns:
+                    stale = bool(src.drop_tables) and con.execute(
+                        "SELECT 1 FROM sanitized WHERE machine = ? AND agent = ? AND rel_path = ? AND version = ?",
+                        [cfg.machine, src.agent, rel_s, _SANITIZER]).fetchone() is None
+                    if row is not None and not stale and int(row[0]) == size and int(row[1]) == mtime_ns:
                         result.unchanged += 1
                         continue
                     dest = cfg.data_dir / "raw" / cfg.machine / src.agent / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
+                    if src.require_table and not _has_table(path, src.require_table):
+                        continue  # not a chat database this version understands; keep whatever was copied before
                     if src.snapshot:
-                        digest = _collect_snapshot(path, dest, src.drop_tables, row[2] if row else None)
+                        digest = _collect_snapshot(path, dest, src.drop_tables, row[2] if row and not stale else None)
+                        if src.drop_tables:
+                            con.execute("INSERT OR REPLACE INTO sanitized VALUES (?, ?, ?, ?)",
+                                        [cfg.machine, src.agent, rel_s, _SANITIZER])
                         if digest is None:  # same content: just refresh the signature so the cheap check skips next time
                             con.execute(
                                 "UPDATE collected SET size = ?, mtime_ns = ? WHERE machine = ? AND agent = ? AND rel_path = ?",

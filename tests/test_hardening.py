@@ -120,3 +120,105 @@ def test_proposal_ids_cannot_be_paths(tmp_path):
     from agent_lore import proposals
     with pytest.raises(ValueError):
         proposals.save(Config(machine="m", data_dir=tmp_path, dev_roots=[]), {"id": "../../evil"})
+
+
+def _cursor_source(folder):
+    return SourceDef(agent="cursor", roots={sys.platform: [str(folder)]}, include=["state.vscdb"], snapshot=True,
+                     require_table="cursorDiskKV", drop_tables=("ItemTable",))
+
+
+def _db(path, *tables):
+    import sqlite3
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    for table in tables:
+        con.execute(f"CREATE TABLE {table} (key TEXT, value TEXT)")
+    con.commit()
+    con.close()
+
+
+def _tables(path):
+    import sqlite3
+    con = sqlite3.connect(path)
+    try:
+        return {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    finally:
+        con.close()
+
+
+def test_an_unsanitized_copy_from_an_older_version_is_replaced_and_its_wal_blanked(tmp_path):
+    import shutil
+    from agent_lore.collect import collect, open_state
+    src = tmp_path / "app"
+    _db(src / "state.vscdb", "cursorDiskKV", "ItemTable")
+    cfg = Config(machine="m", data_dir=tmp_path / "data", dev_roots=[])
+    collect(cfg, [_cursor_source(src)])
+    raw = cfg.data_dir / "raw/m/cursor/state.vscdb"
+    shutil.copy(src / "state.vscdb", raw)               # what the old plain copy left behind
+    raw.with_name("state.vscdb-wal").write_bytes(b"old")  # a sidecar the ledger never heard of
+    con = open_state(cfg)
+    con.execute("DELETE FROM sanitized")
+    con.close()
+    collect(cfg, [_cursor_source(src)])                   # source unchanged
+    assert _tables(raw) == {"cursorDiskKV"}
+    assert raw.with_name("state.vscdb-wal").read_bytes() == b""
+    con = open_state(cfg)
+    assert con.execute("SELECT count(*) FROM collected WHERE rel_path = 'state.vscdb-wal'").fetchone()[0] == 1
+    con.close()
+
+
+def test_a_database_without_the_chat_table_is_left_alone(tmp_path):
+    from agent_lore.collect import collect
+    src = tmp_path / "app"
+    _db(src / "state.vscdb", "ItemTable")
+    cfg = Config(machine="m", data_dir=tmp_path / "data", dev_roots=[])
+    got = collect(cfg, [_cursor_source(src)])
+    assert not got.errors and not (cfg.data_dir / "raw/m/cursor/state.vscdb").exists()
+
+
+def test_upgrade_does_not_mark_a_newer_copy_as_archived(tmp_path):
+    import os
+    from agent_lore.archive import archive_week
+    from agent_lore.collect import collect, open_state
+    from tests.test_collect import SRC, _mk
+    home = tmp_path / "home"
+    cfg = Config(machine="m", data_dir=tmp_path / "data", dev_roots=[])
+    _mk(home, "p/a.jsonl", "{}\n")
+    collect(cfg, [SRC], home=home)
+    old = archive_week(cfg, "2000-W01") or cfg.data_dir / "archive/m/2000-W01.tar.zst"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_bytes(b"older archive")
+    os.utime(old, (0, 0))                                 # written before the copy
+    con = open_state(cfg)
+    con.execute("UPDATE collected SET iso_week = '2000-W01'")
+    con.execute("DROP TABLE IF EXISTS archived")
+    con.close()
+    assert archive_week(cfg) is not None
+
+
+@pytest.mark.parametrize("machine", ["../x", "/abs", "..", "a/b", ""])
+def test_machine_name_must_be_plain(tmp_path, machine):
+    p = tmp_path / "c.toml"
+    p.write_text(f'machine = "{machine}"\n')
+    with pytest.raises(ValueError):
+        load(p)
+
+
+def test_stored_text_is_rescrubbed_when_the_patterns_change(tmp_path):
+    from pathlib import Path
+    from agent_lore.collect import collect
+    from agent_lore.db import connect
+    from agent_lore.ingest import ingest
+    from tests.test_collect import SRC, _mk
+    home = tmp_path / "home"
+    cfg = Config(machine="m", data_dir=tmp_path / "data", dev_roots=[])
+    fixture = Path(__file__).parent / "fixtures/claude_code/basic.jsonl"
+    _mk(home, "p/s.jsonl", fixture.read_text(encoding="utf-8"))
+    collect(cfg, [SRC], home=home)
+    ingest(cfg)
+    assert ingest(cfg)["skipped"] == 1
+    con = connect(cfg)
+    con.execute("UPDATE files SET scrub_version = NULL")  # as stored by an older version
+    con.close()
+    again = ingest(cfg)
+    assert again["skipped"] == 0 and again["sessions"] == 1

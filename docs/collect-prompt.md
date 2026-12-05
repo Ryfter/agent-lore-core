@@ -32,7 +32,8 @@ agent-chats-<today's date> in my home folder) and what short label to use for th
 the computer's network name unless I say so).
 
 STEP 1. FIND THE HISTORY (look only, do not copy yet)
-Check these locations. "~" is my home folder. A location that does not exist is normal; skip it.
+Never follow a symbolic link or Windows reparse point: skip it, and skip any file whose resolved path is not inside
+the folder you were listing. Check these locations. "~" is my home folder. A location that does not exist is normal; skip it.
 
 Same on all three systems:
 - Claude Code: ~/.claude/projects  (files: **/*.jsonl). Also check the CLAUDE_CONFIG_DIR environment variable.
@@ -84,16 +85,17 @@ helps readability. Match at least:
   - "Bearer " followed by 16 or more token characters
   - lines like NAME=value or NAME: value where NAME contains KEY, TOKEN, SECRET or PASSWORD and the value is 8 or more
     characters (the common .env shape)
-For binary or database files (.db, .pb, .vscdb) do not try to edit them. List them separately in the report so I can
-decide whether to include them. Count the replacements per agent and show me the counts, never the secrets.
+Binary and database files (.db, .db-wal, .db-shm, .pb, .vscdb) cannot be scrubbed and may hold passwords or sign-in
+tokens (Cursor's state.vscdb does). Before STEP 4, list them, STOP, and ask me which to include. Leave out every one I do
+not explicitly approve, and move unapproved ones out of <output>/raw. Count the replacements per agent and show me the counts, never the secrets.
 Tell me plainly that this removes secrets but NOT personal information: names, email addresses, company names and the
 code itself are still in the files, so I should review before sharing.
 
 STEP 4. PACK
 Write <output>/MANIFEST.json: my chosen label, the operating system, today's date, per agent the number of files, total
 size and date range, the redaction counts, the list of files left as binary, and a SHA-256 for every file. Write
-<output>/README.txt saying in plain words what the archive is, that secrets were removed but personal information may
-remain, and the date. Then create ONE archive file next to the folder, agent-chats-<label>-<date>.zip (zip opens on
+<output>/README.txt saying in plain words what the archive is, that known secret patterns were removed from text files only (others may
+remain, and any approved database file was not scrubbed), that personal information may remain, and the date. Then create ONE archive file next to the folder, agent-chats-<label>-<date>.zip (zip opens on
 every system), containing the raw folder, MANIFEST.json and README.txt.
 
 STEP 5. REPORT AND STOP

@@ -16,6 +16,8 @@ class SourceDef:
     # then drops these tables (credentials and secrets) before anything reaches the raw archive.
     snapshot: bool = False
     drop_tables: tuple[str, ...] = ()
+    # A database without this table is left alone: dropping tables from an unknown layout could drop the chats.
+    require_table: str = ""
 
 def _home_roots(*paths: str) -> dict[str, list[str]]:
     return {platform: list(paths) for platform in ("darwin", "win32", "linux")}
@@ -135,6 +137,7 @@ SOURCES = [
         ["state.vscdb", "*/state.vscdb"],
         subdir="ide",
         snapshot=True,
+        require_table="cursorDiskKV",
         drop_tables=("ItemTable",),  # editor settings, including sign-in state; chats are not in it
     ),
     SourceDef("cursor", _app_roots("Cursor", "globalStorage", "workspaceStorage"), ["*/workspace.json"], subdir="ide"),

@@ -14,16 +14,18 @@ def current_week() -> str:
     return f"{iso.year}-W{iso.week:02d}"
 
 def _ensure_ledger(con, cfg: Config) -> None:
-    """`archived` says which content of each file is already in a week's archive. On first use, rows whose
-    week has an archive file are taken as archived, so an existing install does not re-pack its history."""
+    """`archived` says which content of each file is already in a week's archive. On first use, a row counts as
+    archived only if its week's archive was written after the file was last copied; anything else is packed again."""
     if con.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'archived'").fetchone():
         return
     con.execute("CREATE TABLE archived (machine TEXT, agent TEXT, rel_path TEXT, sha256 TEXT, iso_week TEXT, "
                 "PRIMARY KEY (machine, agent, rel_path))")
     folder = cfg.data_dir / "archive" / cfg.machine
     for path in folder.glob("*.tar.zst"):
+        written = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
         con.execute("INSERT OR REPLACE INTO archived SELECT machine, agent, rel_path, sha256, iso_week FROM collected "
-                    "WHERE machine = ? AND iso_week = ?", [cfg.machine, path.name.removesuffix(".tar.zst")])
+                    "WHERE machine = ? AND iso_week = ? AND last_copied <= ?",
+                    [cfg.machine, path.name.removesuffix(".tar.zst"), written])
 
 
 def archive_week(cfg: Config, iso_week: str | None = None) -> Path | None:
@@ -55,7 +57,8 @@ def archive_week(cfg: Config, iso_week: str | None = None) -> Path | None:
             with compressor.stream_writer(fh, closefd=False) as zw:
                 with tarfile.open(fileobj=zw, mode="w|") as tar:
                     for agent, rel_path, raw_path, _ in rows:
-                        tar.add(raw_path, arcname=f"{agent}/{rel_path}")
+                        here = cfg.data_dir / "raw" / cfg.machine / agent / rel_path  # survives a moved data folder
+                        tar.add(here if here.is_file() else raw_path, arcname=f"{agent}/{rel_path}")
         os.replace(tmp, out)
         con = open_state(cfg)
         try:

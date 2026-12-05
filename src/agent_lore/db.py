@@ -118,4 +118,5 @@ def connect(cfg: Config) -> duckdb.DuckDBPyConnection:
     # A file holding many sessions (Cursor's editor db) has no single cwd. It records the exclude_cwds it was
     # written under instead, and is re-parsed when they change.
     con.execute("ALTER TABLE files ADD COLUMN IF NOT EXISTS exclude_sig TEXT")
+    con.execute("ALTER TABLE files ADD COLUMN IF NOT EXISTS scrub_version INT")
     return con

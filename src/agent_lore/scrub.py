@@ -7,6 +7,9 @@ class ScrubResult:
     text: str
     redactions: int
 
+# Bump when a pattern is added or changed: ingest then re-reads every file so stored text is re-scrubbed.
+VERSION = 2
+
 _PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----", re.S),
     re.compile(r"[sr]k_live_[A-Za-z0-9]{16,}"),
