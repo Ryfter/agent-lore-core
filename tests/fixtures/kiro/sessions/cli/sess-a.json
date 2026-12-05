@@ -1,0 +1,8 @@
+{
+  "session_id": "sess-a",
+  "cwd": "/Users/dev/proj/demo",
+  "created_at": "2026-09-04T03:00:00.000000Z",
+  "updated_at": "2026-09-04T03:04:00.000000Z",
+  "session_created_reason": "user",
+  "title": "counter"
+}

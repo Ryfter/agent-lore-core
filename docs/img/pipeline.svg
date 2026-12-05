@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-labelledby="t d">
+<title id="t">The weekly pipeline</title>
+<desc id="d">Three lanes: every machine collects, archives and pushes; the archive host unpacks, ingests, detects, judges, groups patterns and drafts proposals; you review, the fix goes live, outcomes are measured and a report is written.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9ca3af"/></marker></defs>
+<rect width="1120" height="560" fill="#ffffff"/>
+<text x="560.0" y="34.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#1f2937" text-anchor="middle">One week, start to finish</text>
+<rect x="20" y="54" width="1080" height="118" rx="14" fill="#dbeafe" fill-opacity="0.35" stroke="#2563eb" stroke-opacity="0.5" stroke-width="1.5"/>
+<text x="1084.0" y="76.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#2563eb" text-anchor="end">ON EVERY MACHINE  (no model needed)</text>
+<rect x="20" y="204" width="1080" height="118" rx="14" fill="#ccfbf1" fill-opacity="0.35" stroke="#0d9488" stroke-opacity="0.5" stroke-width="1.5"/>
+<text x="1084.0" y="226.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0d9488" text-anchor="end">ON THE ARCHIVE HOST  (code does the heavy lifting; a local model judges and drafts)</text>
+<rect x="20" y="354" width="1080" height="118" rx="14" fill="#ede9fe" fill-opacity="0.35" stroke="#7c3aed" stroke-opacity="0.5" stroke-width="1.5"/>
+<text x="1084.0" y="376.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#7c3aed" text-anchor="end">ON YOUR SIDE  (you stay in charge)</text>
+<rect x="40" y="84" width="150" height="66" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="115.0" y="114.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Collect</text>
+<text x="115.0" y="133.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">copy new chat files</text>
+<rect x="230" y="84" width="150" height="66" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="305.0" y="114.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Archive</text>
+<text x="305.0" y="133.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">weekly .tar.zst</text>
+<rect x="420" y="84" width="150" height="66" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="495.0" y="114.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Push</text>
+<text x="495.0" y="133.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">send to archive host</text>
+<rect x="40" y="234" width="142" height="66" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="111.0" y="264.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Unpack</text>
+<text x="111.0" y="283.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">check checksums</text>
+<rect x="212" y="234" width="142" height="66" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="283.0" y="264.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Ingest</text>
+<text x="283.0" y="283.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">one database</text>
+<rect x="384" y="234" width="142" height="66" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="455.0" y="264.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Detect</text>
+<text x="455.0" y="283.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">rules flag problems</text>
+<rect x="556" y="234" width="142" height="66" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="627.0" y="264.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Judge</text>
+<text x="627.0" y="283.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">model: real or noise?</text>
+<rect x="728" y="234" width="142" height="66" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="799.0" y="264.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Patterns</text>
+<text x="799.0" y="283.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">group repeats</text>
+<rect x="900" y="234" width="142" height="66" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="971.0" y="264.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Propose</text>
+<text x="971.0" y="283.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">model drafts a fix</text>
+<rect x="40" y="384" width="150" height="66" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="115.0" y="414.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Review</text>
+<text x="115.0" y="433.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">accept / reject</text>
+<rect x="230" y="384" width="150" height="66" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="305.0" y="414.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Fix goes live</text>
+<text x="305.0" y="433.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">you merge the branch</text>
+<rect x="420" y="384" width="150" height="66" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="495.0" y="414.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Outcomes</text>
+<text x="495.0" y="433.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">did the rate drop?</text>
+<rect x="610" y="384" width="150" height="66" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="685.0" y="414.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Report</text>
+<text x="685.0" y="433.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">weekly Markdown</text>
+<path d="M190.0,117.0 L230.0,117.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M380.0,117.0 L420.0,117.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M182.0,267.0 L212.0,267.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M354.0,267.0 L384.0,267.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M526.0,267.0 L556.0,267.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M698.0,267.0 L728.0,267.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M870.0,267.0 L900.0,267.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M190.0,417.0 L230.0,417.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M380.0,417.0 L420.0,417.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M570.0,417.0 L610.0,417.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M495.0,150.0 L495.0,192.0 L111.0,192.0 L111.0,234.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M971.0,300.0 L971.0,342.0 L115.0,342.0 L115.0,384.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="560.0" y="506.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#6b7280" text-anchor="middle">Next week the same rules run again. If a fix worked, the pattern shrinks, and the report shows it.</text>
+<text x="560.0" y="530.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#6b7280" text-anchor="middle">Every model answer is checked by code. Nothing is applied automatically.</text>
+</svg>

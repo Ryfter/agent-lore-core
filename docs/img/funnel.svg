@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 500" width="980" height="500" role="img" aria-labelledby="t d">
+<title id="t">From raw turns to a few good fixes</title>
+<desc id="d">A funnel: roughly a hundred thousand conversation turns, then thousands of rule flags, then confirmed problems, then recurring patterns, then at most a few proposals a week, then the fixes you accept.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9ca3af"/></marker></defs>
+<rect width="980" height="500" fill="#ffffff"/>
+<text x="490.0" y="32.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#1f2937" text-anchor="middle">How a mountain of chat becomes a handful of fixes</text>
+<text x="490.0" y="54.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#6b7280" text-anchor="middle">Order-of-magnitude numbers from one author's data; yours will differ</text>
+<rect x="60.0" y="76" width="860" height="46" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="490.0" y="105.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">~100,000  turns stored</text>
+<text x="490.0" y="138.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">Ingest: code parses every agent's format</text>
+<rect x="140.0" y="152" width="700" height="46" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="490.0" y="181.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">~3,000  flags</text>
+<text x="490.0" y="214.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">Detect: cheap rules flag candidates (noisy by design)</text>
+<rect x="210.0" y="228" width="560" height="46" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="490.0" y="257.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">~2,000  confirmed problems</text>
+<text x="490.0" y="290.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">Judge: a local model keeps the real ones</text>
+<rect x="275.0" y="304" width="430" height="46" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="490.0" y="333.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">~600  recurring patterns</text>
+<text x="719.0" y="332.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="start">Patterns + merge: group by cause and tool</text>
+<rect x="335.0" y="366" width="310" height="46" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="490.0" y="395.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">up to 5 a week  drafted fixes</text>
+<text x="659.0" y="394.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="start">Propose: a short rule or a design note</text>
+<rect x="390.0" y="428" width="200" height="46" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="490.0" y="457.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">a few  accepted fixes</text>
+<text x="604.0" y="456.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="start">Review: you decide; each is measured afterwards</text>
+</svg>

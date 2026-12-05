@@ -1,0 +1,40 @@
+machine = "laptop"                      # this machine's name
+data_dir = "~/AgentTranscripts"         # never inside the repo
+dev_roots = ["~/dev"]                   # folders that hold your projects, e.g. on Windows: ["C:\\dev"]
+# Optional: tag repos in the collection manifest by folder name, e.g. the repo that holds your global rules.
+# repo_roles = { my-rules = "rules" }
+lmstudio_url = "http://localhost:1234/v1"
+# Producers only: push weekly archives to the archive host over ssh (key auth). Leave out on the host itself.
+# archive_host = "user@archive-host"
+# archive_host_dir = "/data/AgentTranscripts"
+# Back these sessions up but leave them out of analysis (case-insensitive globs on the session's cwd).
+# exclude_cwds = ["*/ObsidianVault*", "*/Programs/SomeApp*"]
+# Tier-2 judge, analysis host only. Off until a mode is set; both were picked on the gold set (eval-score).
+# "mixed" (best): Jev judges every flag and the Grok CLI re-judges those Jev scores >= judge_escalate_at.
+#   Needs TYPESAFE_API_KEY in the environment and a logged-in `grok` on PATH. Excerpts leave the machine.
+# "local": judge_model on LM Studio; nothing leaves the machine as long as the URL points at this machine. "+nothink" turns reasoning off.
+#   Endpoints are tried in order. Load the model with a context of at least 24k tokens.
+# judge_mode = "mixed"
+# judge_escalate_at = 0.4
+# judge_confirm_at = 0.25               # mixed: Grok's cutoff; local: the model's
+# judge_mode = "local"                 # measured on the author's own labeled sample; check any model on yours (eval-score)
+# judge_model = "qwen/qwen3.8-27b"      # ~17 GB at Q4_K_M: a 24 GB GPU
+# judge_confirm_at = 0.2
+# judge_load = true                     # load it with a 24k context for the run (run on the LM Studio host)
+# judge_urls = ["http://localhost:1234/v1"]
+# judge_max_per_run = 300
+# judge_max_per_run = 300               # ceiling on flags per run
+# judge_max_minutes = 360               # stop starting flags after this long (0: no time limit)
+# judge_skip_rules = ["token_hog", "interrupt", "long_session"]  # never judged: under 10% real on the backlog
+# Tier-3 proposals, analysis host. draft_model defaults to judge_model.
+# draft_model = "qwen/qwen3.8-27b"
+# proposals_per_week = 5
+# Global instruction locations, by agent (a project's CLAUDE.md / AGENTS.md / GEMINI.md is found on its own).
+# "repo" is a folder under a dev root; a path ending in "/" is a folder of rule files.
+# [[rule_targets]]
+# agent = "claude_code"
+# repo = "dotfiles"
+# path = "claude/rules/"
+# No route to the archive host (e.g. off the private network): send through a private drop-box git repo instead.
+# Producer: archive_host = "inbox" and inbox_repo. Archive host: inbox_repo only (it runs `agent-lore inbox`).
+# inbox_repo = "git@github.com:owner/agent-lore-inbox.git"

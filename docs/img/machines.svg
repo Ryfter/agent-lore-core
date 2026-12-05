@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 440" width="980" height="440" role="img" aria-labelledby="t d">
+<title id="t">Machines and where data goes</title>
+<desc id="d">Producers (a laptop, a desktop and a machine that cannot reach the network) send weekly archives to one archive host, directly over ssh or through a private git drop box. The archive host keeps raw files, archives, the database and reports, and uses a local model server for judging.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9ca3af"/></marker></defs>
+<rect width="980" height="440" fill="#ffffff"/>
+<text x="490.0" y="32.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#1f2937" text-anchor="middle">Where your history lives</text>
+<rect x="20" y="54" width="270" height="350" rx="14" fill="#dbeafe" fill-opacity="0.35" stroke="#2563eb" stroke-opacity="0.5" stroke-width="1.5"/>
+<text x="274.0" y="76.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#2563eb" text-anchor="end">PRODUCERS</text>
+<rect x="44" y="92" width="222" height="62" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="155.0" y="120.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Laptop</text>
+<text x="155.0" y="139.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">collect + archive + push</text>
+<rect x="44" y="176" width="222" height="62" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="155.0" y="204.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Desktop</text>
+<text x="155.0" y="223.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">collect + archive + push</text>
+<rect x="44" y="290" width="222" height="62" rx="10" fill="#f3f4f6" stroke="#6b7280" stroke-width="2"/>
+<text x="155.0" y="318.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Machine off the network</text>
+<text x="155.0" y="337.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">collect + archive</text>
+<rect x="330" y="290" width="190" height="62" rx="10" fill="#f3f4f6" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="425.0" y="318.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Private git drop box</text>
+<text x="425.0" y="337.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">transit only, then emptied</text>
+<rect x="560" y="54" width="400" height="350" rx="14" fill="#ccfbf1" fill-opacity="0.35" stroke="#0d9488" stroke-opacity="0.5" stroke-width="1.5"/>
+<text x="944.0" y="76.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0d9488" text-anchor="end">ARCHIVE HOST</text>
+<rect x="584" y="92" width="170" height="54" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="669.0" y="116.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">raw/</text>
+<text x="669.0" y="135.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">exact copies, never pruned</text>
+<rect x="768" y="92" width="170" height="54" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="853.0" y="116.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">archive/</text>
+<text x="853.0" y="135.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">weekly compressed files</text>
+<rect x="584" y="164" width="170" height="54" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="669.0" y="188.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">database</text>
+<text x="669.0" y="207.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">rebuilt from raw</text>
+<rect x="768" y="164" width="170" height="54" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="853.0" y="188.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">reports/</text>
+<text x="853.0" y="207.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">weekly Markdown</text>
+<rect x="584" y="242" width="354" height="54" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="761.0" y="266.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">proposals/</text>
+<text x="761.0" y="285.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">one file per drafted fix, waiting for review</text>
+<rect x="624" y="330" width="274" height="56" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="761.0" y="355.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">Local model server</text>
+<text x="761.0" y="374.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">judges flags, drafts fixes</text>
+<path d="M266.0,123.0 L330.0,123.0 L330.0,150.0 L560.0,150.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M266.0,207.0 L330.0,207.0 L330.0,200.0 L560.0,200.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="436.0" y="168.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">ssh, checksummed</text>
+<path d="M266.0,321.0 L330.0,321.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M520.0,321.0 L540.0,321.0 L540.0,270.0 L560.0,270.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<path d="M761.0,330.0 L761.0,318.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+</svg>

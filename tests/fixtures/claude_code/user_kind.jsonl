@@ -1,0 +1,23 @@
+{"type":"user","uuid":"k-notify","timestamp":"2026-09-20T12:00:00Z","sessionId":"K1","origin":{"kind":"task-notification"},"message":{"role":"user","content":"<task-notification>done</task-notification>"}}
+{"type":"user","uuid":"k-typed","timestamp":"2026-09-20T12:00:01Z","sessionId":"K1","origin":{"kind":"human"},"promptSource":"typed","message":{"role":"user","content":"Please rename the helper."}}
+{"type":"user","uuid":"k-meta","timestamp":"2026-09-20T12:00:02Z","sessionId":"K1","isMeta":true,"origin":{"kind":"human"},"promptSource":"typed","message":{"role":"user","content":"Base directory for this skill: /tmp/skill"}}
+{"type":"user","uuid":"k-side","timestamp":"2026-09-20T12:00:03Z","sessionId":"K1","isSidechain":true,"isMeta":true,"origin":{"kind":"coordinator"},"message":{"role":"user","content":"check the helper"}}
+{"type":"user","uuid":"k-cmd","timestamp":"2026-09-20T12:00:04Z","sessionId":"K1","origin":{"kind":"human"},"promptSource":"typed","message":{"role":"user","content":"<command-name>compact</command-name>"}}
+{"type":"user","uuid":"k-cmdmsg","timestamp":"2026-09-20T12:00:05Z","sessionId":"K1","origin":{"kind":"human"},"message":{"role":"user","content":"<command-message>compact</command-message>"}}
+{"type":"user","uuid":"k-coord","timestamp":"2026-09-20T12:00:06Z","sessionId":"K1","origin":{"kind":"coordinator"},"message":{"role":"user","content":"continue"}}
+{"type":"user","uuid":"k-peer","timestamp":"2026-09-20T12:00:07Z","sessionId":"K1","origin":{"kind":"peer"},"message":{"role":"user","content":"ping"}}
+{"type":"user","uuid":"k-auto","timestamp":"2026-09-20T12:00:08Z","sessionId":"K1","origin":{"kind":"auto-continuation"},"message":{"role":"user","content":"continue"}}
+{"type":"user","uuid":"k-sdk","timestamp":"2026-09-20T12:00:09Z","sessionId":"K1","promptSource":"sdk","message":{"role":"user","content":"run"}}
+{"type":"user","uuid":"k-system","timestamp":"2026-09-20T12:00:10Z","sessionId":"K1","promptSource":"system","message":{"role":"user","content":"go on"}}
+{"type":"user","uuid":"k-human-sys","timestamp":"2026-09-20T12:00:11Z","sessionId":"K1","origin":{"kind":"human"},"promptSource":"system","message":{"role":"user","content":"I typed this before the source tag."}}
+{"type":"user","uuid":"k-old-task","timestamp":"2026-09-20T12:00:12Z","sessionId":"K1","message":{"role":"user","content":"<task-notification>legacy</task-notification>"}}
+{"type":"user","uuid":"k-old-cmd","timestamp":"2026-09-20T12:00:13Z","sessionId":"K1","message":{"role":"user","content":"  <command-name>x</command-name>"}}
+{"type":"user","uuid":"k-old-local","timestamp":"2026-09-20T12:00:14Z","sessionId":"K1","message":{"role":"user","content":"<local-command-stdout>ok</local-command-stdout>"}}
+{"type":"user","uuid":"k-pace","timestamp":"2026-09-20T12:00:15Z","sessionId":"K1","message":{"role":"user","content":"[pacekeeper] tick"}}
+{"type":"user","uuid":"k-sysnote","timestamp":"2026-09-20T12:00:16Z","sessionId":"K1","message":{"role":"user","content":"[SYSTEM NOTIFICATION] idle"}}
+{"type":"user","uuid":"k-remind","timestamp":"2026-09-20T12:00:17Z","sessionId":"K1","message":{"role":"user","content":"<system-reminder>be brief</system-reminder>"}}
+{"type":"user","uuid":"k-skill","timestamp":"2026-09-20T12:00:18Z","sessionId":"K1","message":{"role":"user","content":"Base directory for this skill: /tmp/skill"}}
+{"type":"user","uuid":"k-caveat","timestamp":"2026-09-20T12:00:19Z","sessionId":"K1","message":{"role":"user","content":"Caveat: The messages below were generated."}}
+{"type":"user","uuid":"k-old-human","timestamp":"2026-09-20T12:00:20Z","sessionId":"K1","message":{"role":"user","content":"Fix the helper name."}}
+{"type":"assistant","uuid":"k-asst","timestamp":"2026-09-20T12:00:21Z","sessionId":"K1","message":{"role":"assistant","content":"done"}}
+{"type":"user","uuid":"k-queued","timestamp":"2026-09-20T12:00:22Z","sessionId":"K1","origin":{"kind":"human"},"promptSource":"queued","message":{"role":"user","content":"next step"}}

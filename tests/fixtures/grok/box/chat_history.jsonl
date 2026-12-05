@@ -1,0 +1,12 @@
+{"type":"system","content":"You are a coding agent for the demo repo."}
+{"type":"user","synthetic_reason":"system_reminder","content":[{"type":"text","text":"note"}]}
+{"type":"user","content":[{"type":"text","text":"<user_info>\nos: test\n</user_info>"}]}
+{"type":"user","content":[{"type":"text","text":"Rename the helper."}]}
+{"type":"reasoning","encrypted_content":"cipher-text","summary":[{"type":"summary_text","text":"Look at helper.py"}]}
+{"type":"assistant","model_id":"grok-test","content":"Reading it.","tool_calls":[{"id":"call-1","name":"read_file","arguments":"{\"target_file\":\"/Users/dev/proj/demo/helper.py\"}"}]}
+{"type":"tool_result","tool_call_id":"call-1","content":"def helper():\n    return 1\n"}
+{"type":"reasoning","summary":[{"type":"summary_text","text":"Run the tests"}]}
+{"type":"assistant","model_id":"grok-test","content":"","tool_calls":[{"id":"call-2","name":"run_terminal_command","arguments":"{\"command\":\"pytest -q\",\"description\":\"test\"}"}]}
+{"type":"tool_result","tool_call_id":"call-2","content":"1 failed"}
+{"type":"backend_tool_call","kind":"web_search"}
+{not-json

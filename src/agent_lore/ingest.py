@@ -1,0 +1,362 @@
+from __future__ import annotations
+import hashlib
+import json
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+import duckdb
+
+from agent_lore.collect import state_db
+from agent_lore.config import Config
+from agent_lore.db import connect
+from agent_lore.parsers import PARSERS, PARSER_VERSION, ParseResult, companions, native_id, session_file
+from agent_lore.projects import excluded_cwd, normalize_project
+from agent_lore.scrub import scrub
+
+_KEYS = ("files", "sessions", "turns", "tool_calls", "bad_lines", "skipped", "excluded", "pruned", "context_snapshots", "errors")
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def _scrub(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return scrub(value).text
+
+def _total(values: list[int | None]) -> int | None:
+    nums = [v for v in values if v is not None]
+    return sum(nums) if nums else None
+
+def _digest(agent: str, path: Path) -> str:
+    """Hash the entry file. With companions, hash those contents in too.
+
+    No companions means the plain file hash, so Claude Code and Codex skip on a second run.
+    """
+    extra = companions(agent, path)
+    if not extra:
+        return _sha256(path)
+    digest = hashlib.sha256()
+    for item in [path, *sorted(extra, key=lambda p: p.as_posix())]:
+        digest.update(_sha256(item).encode())
+    return digest.hexdigest()
+
+@dataclass
+class _Item:
+    machine: str
+    agent: str
+    path: Path
+    native_id: str
+    sid: str
+
+def _missing_entry(agent: str, path: Path, size: object) -> bool:
+    """A missing collected file counts only when it would have been a session.
+
+    Kiro's hook stats the file, so a deleted cli jsonl would otherwise look like a non-entry.
+    The size stored at collect time is what decides.
+    """
+    if agent == "kiro":
+        try:
+            nbytes = int(size) if size is not None else 0
+        except (TypeError, ValueError):
+            nbytes = 0
+        return path.suffix == ".jsonl" and path.parent.name == "cli" and nbytes > 0
+    return session_file(agent, path)
+
+
+def _items(cfg: Config) -> tuple[list[_Item], int]:
+    state = state_db(cfg)
+    scon = duckdb.connect(str(state), read_only=True)
+    try:
+        # Every machine: the archive host also holds other machines' files, registered by `unpack`.
+        rows = scon.execute("SELECT machine, agent, raw_path, size FROM collected").fetchall()
+    finally:
+        scon.close()
+
+    grouped: dict[tuple[str, str, str], list[Path]] = defaultdict(list)
+    missing = 0
+    for machine, agent, raw_path, size in rows:
+        if agent not in PARSERS:
+            continue
+        path = Path(raw_path)
+        if not path.is_file():
+            if _missing_entry(agent, path, size):
+                missing += 1
+            continue
+        if not session_file(agent, path):
+            continue
+        native = native_id(agent, path)
+        grouped[(machine, agent, native)].append(path)
+
+    items: list[_Item] = []
+    used: set[str] = set()
+    for (machine, agent, native), paths in grouped.items():
+        for path in sorted(paths, key=lambda p: p.as_posix()):
+            # Sidechain files share the parent session id. A plain sid would replace the main session.
+            base = f"{agent}:{machine}:{native}"
+            sid = base if len(paths) == 1 or path.stem == native else f"{base}:{path.stem}"
+            if sid in used:
+                sid = f"{sid}#{path.stem}"
+            used.add(sid)
+            items.append(_Item(machine=machine, agent=agent, path=path, native_id=native, sid=sid))
+    return items, missing
+
+def _delete_sid(con: duckdb.DuckDBPyConnection, sid: str) -> None:
+    # Flags point at turn numbers, which a re-parse can renumber; they are derived, so drop them too.
+    con.execute("DELETE FROM flags WHERE sid = ?", [sid])
+    con.execute("DELETE FROM tool_calls WHERE sid = ?", [sid])
+    con.execute("DELETE FROM turns WHERE sid = ?", [sid])
+    con.execute("DELETE FROM sessions WHERE sid = ?", [sid])
+
+def _drop_raw(con: duckdb.DuckDBPyConnection, raw: str) -> None:
+    for (sid,) in con.execute("SELECT sid FROM sessions WHERE raw_path = ?", [raw]).fetchall():
+        _delete_sid(con, sid)
+
+def _exclude(con: duckdb.DuckDBPyConnection, item: _Item, cwd: str | None, digest: str, version: int) -> None:
+    """Drop the file's sessions but remember it, with its cwd, so later runs skip it without parsing."""
+    raw = str(item.path)
+    con.execute("BEGIN TRANSACTION")
+    try:
+        _drop_raw(con, raw)
+        con.execute("DELETE FROM files WHERE raw_path = ?", [raw])
+        con.execute(
+            """
+            INSERT INTO files (raw_path, machine, agent, sha256, parser_version, ingested_at, cwd, excluded)
+            VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)
+            """,
+            [raw, item.machine, item.agent, digest, version, datetime.now(timezone.utc), cwd],
+        )
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+def _exclude_sig(patterns: tuple[str, ...]) -> str:
+    return hashlib.sha256("\n".join(sorted(patterns)).encode()).hexdigest()
+
+def _write(
+    con: duckdb.DuckDBPyConnection, cfg: Config, item: _Item, results: list[tuple[str, ParseResult]],
+    digest: str, version: int, cwd: str | None, sig: str | None,
+) -> tuple[int, int]:
+    """Replace the file's sessions with `results` (sid, parse) in one transaction."""
+    raw = str(item.path)
+    now = datetime.now(timezone.utc)
+    con.execute("BEGIN TRANSACTION")
+    try:
+        _drop_raw(con, raw)
+        n_turns = n_calls = 0
+        for sid, result in results:
+            _delete_sid(con, sid)
+            turns, calls = _insert(con, cfg, item, sid, result, raw)
+            n_turns += turns
+            n_calls += calls
+        con.execute("DELETE FROM files WHERE raw_path = ?", [raw])
+        con.execute(
+            """
+            INSERT INTO files (raw_path, machine, agent, sha256, parser_version, ingested_at, cwd, excluded, exclude_sig)
+            VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, ?)
+            """,
+            [raw, item.machine, item.agent, digest, version, now, cwd, sig],
+        )
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    return n_turns, n_calls
+
+def _insert(con: duckdb.DuckDBPyConnection, cfg: Config, item: _Item, sid: str, result: ParseResult, raw: str) -> tuple[int, int]:
+    project, worktree = normalize_project(result.cwd, cfg.dev_roots)
+    con.execute(
+        """
+        INSERT INTO sessions (
+            sid, agent, machine, native_id, project, worktree, cwd, git_branch,
+            started_at, ended_at, n_turns, tokens_in, tokens_out, raw_path
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            sid, item.agent, item.machine, result.session_id, project, worktree,
+            result.cwd, result.git_branch, result.started_at, result.ended_at, len(result.turns),
+            _total([t.tokens_in for t in result.turns]),
+            _total([t.tokens_out for t in result.turns]),
+            raw,
+        ],
+    )
+    if result.turns:
+        con.executemany(
+            """
+            INSERT INTO turns (
+                sid, seq, native_id, ts, role, user_kind, is_subagent, text, reasoning,
+                tokens_in, tokens_out, tokens_cache, model, raw_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                [
+                    sid, t.seq, t.native_id, t.ts, t.role, t.user_kind, t.is_subagent,
+                    _scrub(t.text), _scrub(t.reasoning), t.tokens_in, t.tokens_out,
+                    t.tokens_cache, t.model, _scrub(t.raw_json),
+                ]
+                for t in result.turns
+            ],
+        )
+    calls = []
+    used_ids: set[str] = set()
+    for call in result.tool_calls:
+        cid = call.call_id or f"missing-{call.seq}"
+        if cid in used_ids:
+            cid = f"{cid}~{call.seq}"
+        used_ids.add(cid)
+        calls.append([
+            sid, cid, call.turn_seq, call.seq, call.tool_name, call.tool_class,
+            _scrub(call.key_arg), _scrub(call.input_json), _scrub(call.result_text),
+            call.is_error, _scrub(call.error_text),
+        ])
+    if calls:
+        con.executemany(
+            """
+            INSERT INTO tool_calls (
+                sid, call_id, turn_seq, seq, tool_name, tool_class, key_arg, input_json,
+                result_text, is_error, error_text
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            calls,
+        )
+    return len(result.turns), len(calls)
+
+def _prune(con: duckdb.DuckDBPyConnection, live: set[str]) -> int:
+    """Drop files (and their sessions) that are still on disk but no longer an entry, e.g. a transcript that
+    turned out empty once its conversation db became the session. A file gone from disk keeps its sessions:
+    the database is then the only copy left."""
+    pruned = 0
+    for (raw,) in con.execute("SELECT raw_path FROM files").fetchall():
+        if raw in live or not Path(raw).is_file():
+            continue
+        con.execute("BEGIN TRANSACTION")
+        try:
+            _drop_raw(con, raw)
+            con.execute("DELETE FROM files WHERE raw_path = ?", [raw])
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        pruned += 1
+    return pruned
+
+def _load_context(con: duckdb.DuckDBPyConnection, cfg: Config) -> tuple[int, int]:
+    """Load every machine's context manifests into context_snapshots; returns (loaded, errors).
+
+    A separate path from the chat parsers: `_context` is not an agent, just a manifest per machine and week.
+    A manifest already loaded with the same hash is skipped, so a rerun does nothing.
+    """
+    scon = duckdb.connect(str(state_db(cfg)), read_only=True)
+    try:
+        rows = scon.execute(
+            "SELECT machine, rel_path, raw_path FROM collected WHERE agent = '_context' ORDER BY machine, rel_path"
+        ).fetchall()
+    finally:
+        scon.close()
+    loaded = errors = 0
+    for machine, rel_path, raw_path in rows:
+        path = Path(raw_path)
+        if not path.is_file():
+            continue  # gone from disk: the loaded row stays, it is the only copy
+        try:
+            digest = _sha256(path)
+            data = json.loads(path.read_text())
+            week = str(data.get("iso_week") or Path(rel_path).stem)
+            stored = con.execute(
+                "SELECT sha256 FROM context_snapshots WHERE machine = ? AND iso_week = ?", [machine, week]
+            ).fetchone()
+            if stored is not None and stored[0] == digest:
+                continue
+            files = data.get("files") or []
+            osinfo = data.get("os") or {}
+            con.execute("DELETE FROM context_snapshots WHERE machine = ? AND iso_week = ?", [machine, week])
+            con.execute(
+                """
+                INSERT INTO context_snapshots
+                    (machine, iso_week, collected_at, os, n_repos, n_files, n_present, manifest, sha256, raw_path, loaded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [machine, week, data.get("collected_at"),
+                 " ".join(str(osinfo.get(k, "")) for k in ("system", "release", "machine")).strip() or None,
+                 len(data.get("repos") or []), len(files), sum(1 for f in files if f.get("present")),
+                 json.dumps(data, sort_keys=True), digest, raw_path, datetime.now(timezone.utc)],
+            )
+            loaded += 1
+        except (OSError, ValueError, AttributeError, TypeError, duckdb.Error):
+            errors += 1
+    return loaded, errors
+
+def ingest(cfg: Config) -> dict[str, int]:
+    counts = {key: 0 for key in _KEYS}
+    items, missing = _items(cfg)
+    counts["errors"] += missing
+    sig = _exclude_sig(cfg.exclude_cwds)
+    con = connect(cfg)
+    try:
+        for item in items:
+            version = PARSER_VERSION[item.agent]
+            raw = str(item.path)
+            try:
+                digest = _digest(item.agent, item.path)
+                stored = con.execute(
+                    """
+                    SELECT f.sha256, f.parser_version, f.excluded,
+                           coalesce(f.cwd, (SELECT any_value(s.cwd) FROM sessions s WHERE s.raw_path = f.raw_path)),
+                           f.exclude_sig
+                    FROM files f WHERE f.raw_path = ?
+                    """,
+                    [raw],
+                ).fetchone()
+                if stored is not None and stored[0] == digest and int(stored[1]) == version:
+                    if stored[4] is not None:  # many sessions: re-parse only when exclude_cwds changed
+                        if stored[4] == sig:
+                            counts["skipped"] += 1
+                            continue
+                    else:
+                        now_excluded = excluded_cwd(stored[3], cfg.exclude_cwds)
+                        if bool(stored[2]) == now_excluded:
+                            counts["excluded" if now_excluded else "skipped"] += 1
+                            continue
+                        if now_excluded:  # newly excluded by config: no need to parse
+                            _exclude(con, item, stored[3], digest, version)
+                            counts["excluded"] += 1
+                            continue
+                        # excluded before, included now: parse and write it below
+                parsed = PARSERS[item.agent](item.path)
+                if isinstance(parsed, list):
+                    kept = [r for r in parsed if not excluded_cwd(r.cwd, cfg.exclude_cwds)]
+                    counts["excluded"] += len(parsed) - len(kept)
+                    results = [(f"{item.agent}:{item.machine}:{r.session_id}", r) for r in kept]
+                    file_cwd, file_sig = None, sig
+                else:
+                    if excluded_cwd(parsed.cwd, cfg.exclude_cwds):
+                        _exclude(con, item, parsed.cwd, digest, version)
+                        counts["excluded"] += 1
+                        continue
+                    results = [(item.sid, parsed)]
+                    file_cwd, file_sig = parsed.cwd, None
+            except Exception:
+                counts["errors"] += 1
+                continue
+            counts["bad_lines"] += sum(r.bad_lines for _, r in results)
+            try:
+                n_turns, n_calls = _write(con, cfg, item, results, digest, version, file_cwd, file_sig)
+            except Exception:
+                counts["errors"] += 1
+                continue
+            counts["files"] += 1
+            counts["sessions"] += len(results)
+            counts["turns"] += n_turns
+            counts["tool_calls"] += n_calls
+        counts["pruned"] = _prune(con, {str(item.path) for item in items})
+        counts["context_snapshots"], ctx_errors = _load_context(con, cfg)
+        counts["errors"] += ctx_errors
+        return counts
+    finally:
+        con.close()

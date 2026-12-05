@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600" role="img" aria-labelledby="t d">
+<title id="t">The improvement loop</title>
+<desc id="d">A cycle: observe what your agents did, judge what was a real problem, find recurring patterns, draft a fix, review and merge it, then measure the pattern again and repeat.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9ca3af"/></marker></defs>
+<rect width="900" height="600" fill="#ffffff"/>
+<text x="450.0" y="34.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#1f2937" text-anchor="middle">The improvement loop</text>
+<rect x="358.0" y="63.0" width="184" height="64" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+<text x="450.0" y="92.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">1. Observe</text>
+<text x="450.0" y="111.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">every chat, every agent</text>
+<rect x="617.8076211353316" y="165.5" width="184" height="64" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="709.8" y="194.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">2. Judge</text>
+<text x="709.8" y="213.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">real problem or noise?</text>
+<rect x="617.8076211353316" y="370.5" width="184" height="64" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+<text x="709.8" y="399.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">3. Find patterns</text>
+<text x="709.8" y="418.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">what keeps repeating?</text>
+<rect x="358.0" y="473.0" width="184" height="64" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+<text x="450.0" y="502.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">4. Draft a fix</text>
+<text x="450.0" y="521.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">a rule, hook or design note</text>
+<rect x="98.19237886466846" y="370.50000000000006" width="184" height="64" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+<text x="190.2" y="399.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">5. You review</text>
+<text x="190.2" y="418.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">accept to a branch, never main</text>
+<rect x="98.1923788646684" y="165.49999999999997" width="184" height="64" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+<text x="190.2" y="194.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">6. Measure</text>
+<text x="190.2" y="213.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">did the rate drop?</text>
+<path d="M550.0,134.5 L609.8,158.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M709.8,237.5 L709.8,362.5" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M609.8,442.0 L550.0,465.5" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M350.0,465.5 L290.2,442.0" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M190.2,362.5 L190.2,237.5" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M290.2,158.0 L350.0,134.5" fill="none" stroke="#9ca3af" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="450.0" y="292.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#1f2937" text-anchor="middle">Evidence-backed rules</text>
+<text x="450.0" y="314.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#6b7280" text-anchor="middle">instead of guesses</text>
+</svg>

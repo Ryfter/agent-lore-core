@@ -1,0 +1,247 @@
+from __future__ import annotations
+import hashlib
+import os
+import shutil
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+import duckdb
+
+from agent_lore.config import Config
+from agent_lore.sources import SOURCES, SourceDef, discover
+
+@dataclass
+class CollectResult:
+    copied: int = 0
+    unchanged: int = 0
+    errors: list[str] = field(default_factory=list)
+    # The context manifest: "written", "unchanged", or None when not requested or it failed (see errors).
+    context: str | None = None
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS collected (
+    machine TEXT,
+    agent TEXT,
+    rel_path TEXT,
+    size BIGINT,
+    mtime_ns BIGINT,
+    sha256 TEXT,
+    raw_path TEXT,
+    first_seen TIMESTAMPTZ,
+    last_copied TIMESTAMPTZ,
+    iso_week TEXT,
+    PRIMARY KEY (machine, agent, rel_path)
+)
+"""
+
+def _blank_sidecars(con, machine: str, agent: str, rel: str, dest: Path, when: datetime, week: str) -> None:
+    """A snapshot is complete by itself. A -wal/-shm copied by an earlier version would be replayed over it,
+    so empty it; the empty file is archived too and replaces the archive host's copy."""
+    for suffix in ("-wal", "-shm"):
+        side = dest.with_name(dest.name + suffix)
+        if not side.is_file() or side.stat().st_size == 0:
+            continue
+        side.write_bytes(b"")
+        con.execute(
+            "UPDATE collected SET size = 0, mtime_ns = 0, sha256 = ?, last_copied = ?, iso_week = ? "
+            "WHERE machine = ? AND agent = ? AND rel_path = ?",
+            [hashlib.sha256(b"").hexdigest(), when, week, machine, agent, rel + suffix],
+        )
+
+
+def state_db(cfg: Config) -> Path:
+    path = cfg.data_dir / "state" / "collect.duckdb"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(path))
+    try:
+        con.execute(_SCHEMA)
+    finally:
+        con.close()
+    return path
+
+def open_state(cfg: Config) -> duckdb.DuckDBPyConnection:
+    path = state_db(cfg)
+    con = duckdb.connect(str(path))
+    con.execute(_SCHEMA)
+    return con
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def _wal(path: Path) -> Path:
+    return path.with_name(path.name + "-wal")
+
+def _signature(path: Path) -> tuple[int, int]:
+    """Cheap change marker for a WAL-mode DB: new writes land in -wal while the .db mtime lags."""
+    st = path.stat()
+    size, mtime = st.st_size, st.st_mtime_ns
+    try:
+        wst = _wal(path).stat()
+        size += wst.st_size
+        mtime = max(mtime, wst.st_mtime_ns)
+    except FileNotFoundError:
+        pass
+    return size, mtime
+
+def _quote(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+def _drop_tables(con: sqlite3.Connection, tables: tuple[str, ...]) -> None:
+    for table in tables:
+        con.execute(f"DROP TABLE IF EXISTS {_quote(table)}")
+    con.commit()
+
+def _snapshot(path: Path, tmp: Path, drop: tuple[str, ...]) -> None:
+    """Read-only backup of a live SQLite DB into `tmp`, with `drop` tables removed and the space reclaimed."""
+    src = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        dst = sqlite3.connect(tmp)
+        try:
+            dst.execute("PRAGMA journal_mode=DELETE")  # no -wal sidecar that could still hold dropped rows
+            dst.execute("PRAGMA secure_delete=ON")
+            src.backup(dst)
+            _drop_tables(dst, drop)
+            dst.execute("VACUUM")
+            left = {r[0] for r in dst.execute("SELECT name FROM sqlite_master WHERE type='table'")} & set(drop)
+            if left:
+                raise RuntimeError(f"tables survived the drop: {sorted(left)}")
+        finally:
+            dst.close()
+    finally:
+        src.close()
+
+def _collect_snapshot(path: Path, dest: Path, drop: tuple[str, ...], old_sha: str | None) -> str | None:
+    """Snapshot into dest and return its sha256, or None when the content equals old_sha (nothing moved)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".snapshot.tmp")
+    try:
+        tmp.unlink(missing_ok=True)
+        _snapshot(path, tmp, drop)
+        digest = _sha256(tmp)
+        if digest == old_sha and dest.exists():
+            return None
+        os.replace(tmp, dest)
+        return digest
+    finally:
+        tmp.unlink(missing_ok=True)  # the temp holds secrets until dropped; never leave it behind
+        for side in ("-journal", "-wal", "-shm"):
+            tmp.with_name(tmp.name + side).unlink(missing_ok=True)
+
+def _register(con: duckdb.DuckDBPyConnection, cfg: Config, agent: str, rel_s: str, path: Path, week: str) -> None:
+    """Record one collected file (size, mtime, hash) so archive picks it up under `week`."""
+    st = path.stat()
+    now = datetime.now(timezone.utc)
+    args = [st.st_size, st.st_mtime_ns, _sha256(path), str(path)]
+    if con.execute("SELECT 1 FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?",
+                   [cfg.machine, agent, rel_s]).fetchone() is None:
+        con.execute(
+            """
+            INSERT INTO collected (machine, agent, rel_path, size, mtime_ns, sha256, raw_path, first_seen, last_copied, iso_week)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [cfg.machine, agent, rel_s, *args, now, now, week],
+        )
+    else:
+        con.execute(
+            """
+            UPDATE collected SET size = ?, mtime_ns = ?, sha256 = ?, raw_path = ?, last_copied = ?, iso_week = ?
+            WHERE machine = ? AND agent = ? AND rel_path = ?
+            """,
+            [*args, now, week, cfg.machine, agent, rel_s],
+        )
+
+def _collect_context(con: duckdb.DuckDBPyConnection, cfg: Config, week: str, home: Path | None, result: CollectResult) -> None:
+    """Write this week's context manifest and register it under the `_context` pseudo-agent."""
+    from agent_lore import context
+    try:
+        path, wrote = context.write_manifest(cfg, week, home=home)
+        rel_s = path.name
+        registered = con.execute(
+            "SELECT sha256 FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?",
+            [cfg.machine, context.AGENT, rel_s],
+        ).fetchone()
+        if wrote or registered is None:
+            _register(con, cfg, context.AGENT, rel_s, path, week)
+        result.context = "written" if wrote else "unchanged"
+    except Exception as exc:  # the manifest is extra: it must never stop chats from being collected
+        result.errors.append(f"context: {type(exc).__name__}: {exc}")
+
+def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | None = None,
+            with_context: bool = False) -> CollectResult:
+    from agent_lore.archive import current_week
+
+    sources = SOURCES if sources is None else sources
+    result = CollectResult()
+    week = current_week()
+    con = open_state(cfg)
+    try:
+        for src in sources:
+            try:
+                found = discover(src, home=home)
+            except OSError as exc:
+                result.errors.append(f"{src.agent}: {exc}")
+                continue
+            for path, rel in found:
+                rel_s = rel.as_posix()
+                try:
+                    if src.snapshot:
+                        size, mtime_ns = _signature(path)
+                    else:
+                        st = path.stat()
+                        size, mtime_ns = st.st_size, st.st_mtime_ns
+                    row = con.execute(
+                        "SELECT size, mtime_ns, sha256 FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?",
+                        [cfg.machine, src.agent, rel_s],
+                    ).fetchone()
+                    if row is not None and int(row[0]) == size and int(row[1]) == mtime_ns:
+                        result.unchanged += 1
+                        continue
+                    dest = cfg.data_dir / "raw" / cfg.machine / src.agent / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if src.snapshot:
+                        digest = _collect_snapshot(path, dest, src.drop_tables, row[2] if row else None)
+                        if digest is None:  # same content: just refresh the signature so the cheap check skips next time
+                            con.execute(
+                                "UPDATE collected SET size = ?, mtime_ns = ? WHERE machine = ? AND agent = ? AND rel_path = ?",
+                                [size, mtime_ns, cfg.machine, src.agent, rel_s],
+                            )
+                            result.unchanged += 1
+                            continue
+                    else:
+                        shutil.copy2(path, dest)
+                        digest = _sha256(dest)
+                    copied_at = datetime.now(timezone.utc)
+                    if src.snapshot:
+                        _blank_sidecars(con, cfg.machine, src.agent, rel_s, dest, copied_at, week)
+                    if row is None:
+                        con.execute(
+                            """
+                            INSERT INTO collected
+                                (machine, agent, rel_path, size, mtime_ns, sha256, raw_path, first_seen, last_copied, iso_week)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            [cfg.machine, src.agent, rel_s, size, mtime_ns, digest, str(dest), copied_at, copied_at, week],
+                        )
+                    else:
+                        con.execute(
+                            """
+                            UPDATE collected
+                            SET size = ?, mtime_ns = ?, sha256 = ?, raw_path = ?, last_copied = ?, iso_week = ?
+                            WHERE machine = ? AND agent = ? AND rel_path = ?
+                            """,
+                            [size, mtime_ns, digest, str(dest), copied_at, week, cfg.machine, src.agent, rel_s],
+                        )
+                    result.copied += 1
+                except (OSError, sqlite3.Error, RuntimeError) as exc:
+                    result.errors.append(f"{path}: {exc}")
+        if with_context:
+            _collect_context(con, cfg, week, home, result)
+        return result
+    finally:
+        con.close()

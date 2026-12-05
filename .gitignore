@@ -1,0 +1,11 @@
+# Data never lives in the repo (see AGENTS.md rule 4)
+AgentTranscripts/
+*.duckdb
+*.duckdb.wal
+*.tar.zst
+config.toml
+.env
+# tooling
+.venv/
+__pycache__/
+.claude-checkpoints/

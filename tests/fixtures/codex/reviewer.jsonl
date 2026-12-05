@@ -1,0 +1,9 @@
+{"timestamp":"2026-09-22T09:00:00Z","type":"session_meta","payload":{"id":"R1","cwd":"D:\\dev\\projectd","git":{"branch":"dev"}}}
+{"timestamp":"2026-09-22T09:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>seed</environment_context>"}]}}
+{"timestamp":"2026-09-22T09:00:02Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for reviewers"}]}}
+{"timestamp":"2026-09-22T09:00:03Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<user_instructions>be terse</user_instructions>"}]}}
+{"timestamp":"2026-09-22T09:00:04Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<recommended_plugins>none</recommended_plugins>"}]}}
+{"timestamp":"2026-09-22T09:00:05Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<turn_aborted>stopped</turn_aborted>"}]}}
+{"timestamp":"2026-09-22T09:00:06Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"You are reviewing a proposed patch."}]}}
+{"timestamp":"2026-09-22T09:00:07Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Reading the diff."}]}}
+{"timestamp":"2026-09-22T09:00:08Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Focus on the tests."}]}}

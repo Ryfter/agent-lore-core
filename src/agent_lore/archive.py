@@ -1,0 +1,69 @@
+from __future__ import annotations
+import os
+import tarfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import zstandard
+
+from agent_lore.config import Config
+from agent_lore.collect import open_state
+
+def current_week() -> str:
+    iso = datetime.now(timezone.utc).isocalendar()
+    return f"{iso.year}-W{iso.week:02d}"
+
+def _ensure_ledger(con, cfg: Config) -> None:
+    """`archived` says which content of each file is already in a week's archive. On first use, rows whose
+    week has an archive file are taken as archived, so an existing install does not re-pack its history."""
+    if con.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'archived'").fetchone():
+        return
+    con.execute("CREATE TABLE archived (machine TEXT, agent TEXT, rel_path TEXT, sha256 TEXT, iso_week TEXT, "
+                "PRIMARY KEY (machine, agent, rel_path))")
+    folder = cfg.data_dir / "archive" / cfg.machine
+    for path in folder.glob("*.tar.zst"):
+        con.execute("INSERT OR REPLACE INTO archived SELECT machine, agent, rel_path, sha256, iso_week FROM collected "
+                    "WHERE machine = ? AND iso_week = ?", [cfg.machine, path.name.removesuffix(".tar.zst")])
+
+
+def archive_week(cfg: Config, iso_week: str | None = None) -> Path | None:
+    week = iso_week or current_week()
+    con = open_state(cfg)
+    try:
+        _ensure_ledger(con, cfg)
+        # This week's files, plus (for the current week only) anything no archive holds yet.
+        rows = con.execute(
+            """
+            SELECT c.agent, c.rel_path, c.raw_path, c.sha256
+            FROM collected c LEFT JOIN archived a USING (machine, agent, rel_path)
+            WHERE c.machine = ? AND (c.iso_week = ? OR a.iso_week = ?
+                                     OR (? AND (a.sha256 IS NULL OR a.sha256 <> c.sha256)))
+            ORDER BY c.agent, c.rel_path
+            """,
+            [cfg.machine, week, week, week == current_week()],
+        ).fetchall()
+    finally:
+        con.close()
+    if not rows:
+        return None
+    out = cfg.data_dir / "archive" / cfg.machine / f"{week}.tar.zst"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    compressor = zstandard.ZstdCompressor(level=19, threads=-1)
+    try:
+        with tmp.open("wb") as fh:
+            with compressor.stream_writer(fh, closefd=False) as zw:
+                with tarfile.open(fileobj=zw, mode="w|") as tar:
+                    for agent, rel_path, raw_path, _ in rows:
+                        tar.add(raw_path, arcname=f"{agent}/{rel_path}")
+        os.replace(tmp, out)
+        con = open_state(cfg)
+        try:
+            con.executemany("INSERT OR REPLACE INTO archived VALUES (?, ?, ?, ?, ?)",
+                            [[cfg.machine, agent, rel_path, sha, week] for agent, rel_path, _, sha in rows])
+        finally:
+            con.close()
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    return out
