@@ -22,7 +22,7 @@
 <text x="944.0" y="76.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#0d9488" text-anchor="end">ARCHIVE HOST</text>
 <rect x="584" y="92" width="170" height="54" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
 <text x="669.0" y="116.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">raw/</text>
-<text x="669.0" y="135.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">exact copies, never pruned</text>
+<text x="669.0" y="135.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">unscrubbed, never pruned</text>
 <rect x="768" y="92" width="170" height="54" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
 <text x="853.0" y="116.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2937" text-anchor="middle">archive/</text>
 <text x="853.0" y="135.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#6b7280" text-anchor="middle">weekly compressed files</text>

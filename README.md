@@ -141,7 +141,7 @@ Four ideas, in order of importance:
 | `collect` | Copies new or changed history files into `raw/<machine>/<agent>/`, skipping files whose size and modification time are unchanged. | no |
 | `archive` | Writes the week's new files to `archive/<machine>/YYYY-Www.tar.zst`. | no |
 | `push`, `inbox`, `unpack` | Move archives from other machines to the archive host (ssh or a drop-box repository) and unpack them. | no |
-| `ingest` | Parses every agent's format into sessions, turns and tool calls in DuckDB. Secrets are removed first. | no |
+| `ingest` | Parses every agent's format into sessions, turns and tool calls in DuckDB. Known secret patterns are removed first. | no |
 | `detect` | Rules flag candidate problems: repeated failures, rework, permission denials, corrections and more. | no |
 | `judge` | A model reads each flag with its surrounding turns and says whether it was a real problem and what kind. | yes |
 | `patterns` | Groups confirmed incidents by category, tool and a normalized error signature; ranks by cost. | no |
@@ -161,7 +161,7 @@ each archive.
 
 ```
 <data_dir>/
-  raw/<machine>/<agent>/...        exact copies of history files, never pruned
+  raw/<machine>/<agent>/...        copies of history files, never pruned
   archive/<machine>/YYYY-Www.tar.zst
   lore.duckdb                      derived: sessions, turns, tool calls, flags, incidents, patterns
   proposals/                       one JSON file per drafted fix
@@ -361,7 +361,7 @@ before enabling one. `eval-label`, and `eval-sweep` with hosted models, refuse t
   so treat the database and judge excerpts as sensitive too.
 - **Each collect also records your setup:** repository paths, branches and commit ids under your dev folders, OS and
   agent versions, and hashes (not contents) of rule, hook and settings files. It travels with the archives.
-- **The raw copies are not scrubbed.** They are exact copies of what your agents wrote, secrets included. Treat the data
+- **The raw copies are not scrubbed.** They keep what your agents wrote, secrets included (only the sign-in tables of some app databases are dropped). Treat the data
   folder as sensitive: encrypt the disk, back it up encrypted, and rotate any secret that has ever appeared in a chat.
 - **Personal information is not removed.** Names, email addresses and other people's data in your conversations stay in
   the data. Review before sharing anything.
