@@ -7,7 +7,7 @@ from pathlib import Path
 
 from agent_lore.config import Config
 
-STAGES = ("collect", "archive", "push", "inbox", "unpack", "ingest", "detect", "judge", "patterns", "merge", "propose", "report")
+STAGES = ("collect", "archive", "push", "inbox", "unpack", "ingest", "detect", "judge", "patterns", "merge", "propose", "report", "surface")
 
 
 def runs_path(cfg: Config) -> Path:

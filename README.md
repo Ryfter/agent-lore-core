@@ -149,6 +149,7 @@ Four ideas, in order of importance:
 | `propose` | For the top new patterns, drafts a short rule or a design note (at most a few a week). | yes |
 | `review` | You list, read, accept, reject or defer proposals. Accepting makes a branch. | no |
 | `report` | Writes the weekly Markdown report. | no |
+| `surface` | Writes patterns and fixes as scrubbed Markdown notes plus an index, for other tools to read. | no |
 
 ### Where your data lives
 

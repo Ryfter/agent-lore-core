@@ -63,4 +63,7 @@ else {
 # The report runs even after a failure: it is where a failed or skipped stage shows up.
 & $uv run --quiet agent-lore report
 if ($LASTEXITCODE -ne 0 -and -not $failed) { $failed = $LASTEXITCODE }
+# The same findings as plain notes (<data dir>\surface) for other tools to read.
+& $uv run --quiet agent-lore surface
+if ($LASTEXITCODE -ne 0 -and -not $failed) { $failed = $LASTEXITCODE }
 exit $failed

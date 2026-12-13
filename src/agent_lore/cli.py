@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> None:
     judge_p = sub.add_parser("judge", help="tier 2: a model judges new flags (needs judge_model in the config)")
     judge_p.add_argument("--limit", type=int, default=None, help="default: judge_max_per_run from the config")
     sub.add_parser("report", help="write this week's report to reports/YYYY-Www.md in the data dir")
+    surface_p = sub.add_parser("surface", help="write what was learned as scrubbed Markdown notes plus an index")
+    surface_p.add_argument("--out", type=Path, default=None, help="default: <data dir>/surface")
     doctor_p = sub.add_parser("doctor", help="check this machine's setup and when each stage last ran")
     doctor_p.add_argument("--offline", action="store_true", help="skip the ssh and LM Studio checks")
 
@@ -161,6 +163,9 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace, cfg) ->
     elif args.command == "judge":
         from agent_lore.judge.pipeline import run
         _emit(run(cfg, limit=args.limit).as_dict())
+    elif args.command == "surface":
+        from agent_lore.surface import build
+        _emit(build(cfg, args.out))
     elif args.command == "patterns":
         from agent_lore.patterns import build
         _emit(build(cfg))
