@@ -8,8 +8,8 @@ $env:PYTHONUTF8 = '1'
 . (Join-Path $PSScriptRoot 'common.ps1')
 $repo = Split-Path -Parent $PSScriptRoot
 $uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
-if (-not $uv) { $uv = Join-Path $env:USERPROFILE '.local\bin\uv.exe' }  # uv's own installer
-if (-not (Test-Path $uv)) { $uv = Join-Path $env:APPDATA 'Python\Python314\Scripts\uv.exe' }  # pip
+if (-not $uv) { $uv = Join-Path $env:APPDATA 'Python\Python314\Scripts\uv.exe' }  # pip
+if (-not (Test-Path $uv)) { $uv = Join-Path $env:USERPROFILE '.local\bin\uv.exe' }  # uv's own installer
 if (-not (Get-Command $uv -ErrorAction SilentlyContinue)) { "uv was not found"; exit 127 }
 Set-Location $repo
 "== $(Get-Date -Format 'yyyy-MM-dd HH:mm zzz')"

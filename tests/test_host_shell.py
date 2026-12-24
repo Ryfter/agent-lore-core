@@ -19,7 +19,7 @@ def _ps(script, env=None):
 
 
 def test_search_fails_loudly_when_uv_is_missing_on_the_host(tmp_path):
-    env = {**os.environ, "PATH": str(tmp_path), "APPDATA": str(tmp_path)}
+    env = {**os.environ, "PATH": str(tmp_path), "APPDATA": str(tmp_path), "USERPROFILE": str(tmp_path)}
     done = _ps(_script(str(tmp_path)), env)
     assert done.returncode != 0
     assert "uv was not found" in done.stderr
