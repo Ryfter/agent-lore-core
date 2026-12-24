@@ -140,6 +140,20 @@ def _snapshot(path: Path, tmp: Path, drop: tuple[str, ...]) -> None:
     finally:
         src.close()
 
+def _copy(path: Path, dest: Path) -> str:
+    """Copy beside `dest`, then swap in: a full disk must not truncate the last good copy."""
+    tmp = dest.with_name(dest.name + ".copy-tmp")
+    try:
+        shutil.copyfile(path, tmp)  # not copy2: it would restore the source's world-readable mode
+        st = path.stat()
+        os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
+        digest = _sha256(tmp)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return digest
+
+
 def _collect_snapshot(path: Path, dest: Path, drop: tuple[str, ...], old_sha: str | None) -> str | None:
     """Snapshot into dest and return its sha256, or None when the content equals old_sha (nothing moved)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -248,8 +262,7 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
                             result.unchanged += 1
                             continue
                     else:
-                        shutil.copy2(path, dest)
-                        digest = _sha256(dest)
+                        digest = _copy(path, dest)
                     copied_at = datetime.now(timezone.utc)
                     if src.snapshot:
                         _blank_sidecars(con, cfg.machine, src.agent, rel_s, dest, copied_at, week)

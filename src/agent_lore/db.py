@@ -99,6 +99,24 @@ _STATEMENTS = [
         PRIMARY KEY(machine, iso_week)
     )
     """,
+    # One row per session per local day. summary is JSON: the four diary fields, {"one_shot"}, or {"failed"}.
+    """
+    CREATE TABLE IF NOT EXISTS diary(
+        sid TEXT,
+        day TEXT,
+        agent TEXT,
+        machine TEXT,
+        native_id TEXT,
+        raw_path TEXT,
+        input_hash TEXT,
+        model TEXT,
+        summary TEXT,
+        first_at TEXT,
+        last_at TEXT,
+        written_at TIMESTAMPTZ,
+        PRIMARY KEY(sid, day)
+    )
+    """,
 ]
 
 def db_path(cfg: Config) -> Path:

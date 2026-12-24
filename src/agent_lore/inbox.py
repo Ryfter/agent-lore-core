@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -67,14 +68,14 @@ class Repo:
         self.path = path
 
     def git(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-        return subprocess.run(["git", *_IDENTITY, "-C", str(self.path), *args],
+        return subprocess.run(["git", *_IDENTITY, "-c", "core.symlinks=false", "-C", str(self.path), *args],
                               capture_output=True, text=True, check=check)
 
     def sync(self) -> str | None:
         """Match the remote exactly; return its head, or None while the remote is empty."""
         if not (self.path / ".git").is_dir():
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["git", "clone", "-q", self.url, str(self.path)], capture_output=True, text=True, check=True)
+            subprocess.run(["git", "clone", "-q", "-c", "core.symlinks=false", self.url, str(self.path)], capture_output=True, text=True, check=True)
         self.git("fetch", "-q", "--prune", "origin")
         head = self.git("rev-parse", "--verify", "-q", f"origin/{BRANCH}", check=False)
         if head.returncode != 0:
@@ -83,6 +84,12 @@ class Repo:
         self.git("checkout", "-q", "-B", BRANCH, f"origin/{BRANCH}")
         self.git("reset", "-q", "--hard", f"origin/{BRANCH}")
         self.git("clean", "-q", "-fdx")
+        for folder, dirs, files in os.walk(self.path):  # a link left by an older clone would lead outside
+            if ".git" in dirs:
+                dirs.remove(".git")
+            for name in dirs + files:
+                if os.path.islink(os.path.join(folder, name)):
+                    raise subprocess.CalledProcessError(1, ["git", "sync"], stderr=f"the drop box holds a link: {name}")
         return head.stdout.strip()
 
     def manifests(self) -> list[Path]:
@@ -123,7 +130,7 @@ def send(cfg: Config, repo: Repo | None = None) -> InboxResult:
             row = con.execute("SELECT sha256 FROM pushed WHERE rel_path = ?", [rel]).fetchone()
             if row is not None and row[0] == sha:
                 result.unchanged += 1
-            elif not _SAFE.match(rel):
+            elif not _SAFE.fullmatch(rel):
                 result.errors.append(f"{rel}: unsafe path")
             else:
                 pending.append((path, rel, sha))
@@ -158,7 +165,7 @@ def send(cfg: Config, repo: Repo | None = None) -> InboxResult:
 
 def _plain(name: str) -> bool:
     """A relative path made only of ordinary names: nothing absolute, no ".", ".." or empty components."""
-    return bool(_SAFE.match(name)) and all(piece not in ("", ".", "..") for piece in name.split("/"))
+    return bool(_SAFE.fullmatch(name)) and all(piece not in ("", ".", "..") for piece in name.split("/"))
 
 
 def receive(cfg: Config, repo: Repo | None = None) -> InboxResult:
@@ -180,7 +187,7 @@ def receive(cfg: Config, repo: Repo | None = None) -> InboxResult:
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
                 machine, rel, sha = manifest["machine"], manifest["rel"], manifest["sha256"]
-                if not (_SAFE.match(rel) and _SAFE.match(machine)) or machine == cfg.machine:
+                if not (_SAFE.fullmatch(rel) and _SAFE.fullmatch(machine)) or machine == cfg.machine:
                     raise ValueError("unsafe or own path")
                 if PurePosixPath(rel).parts[:2] != ("archive", machine) and PurePosixPath(rel).parts[0] != "snapshots":
                     raise ValueError("an archive must be under archive/<its machine>/")

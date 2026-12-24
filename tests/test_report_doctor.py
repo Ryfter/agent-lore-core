@@ -1,13 +1,17 @@
 import json
 import os
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+import duckdb
 import pytest
 
 from agent_lore import doctor, report, runlog
 from agent_lore.cli import main
 from agent_lore.config import Config
-from agent_lore.db import connect
+from agent_lore.db import connect, db_path
+from agent_lore.diary_select import gather, local_day
+from tests.diary_seed import seed
 
 NOW = datetime(2026, 10, 13, 5, 30, tzinfo=timezone.utc)  # a Monday-night run, in UTC
 
@@ -175,3 +179,125 @@ def test_doctor_marks_missing_sources_warn_and_lists_every_path_it_checked(cfg, 
     assert oc.detail.index(str(xdg)) < oc.detail.index(str(home))
     assert str(tmp_path / "appdata" / "Claude") in cd.detail
     assert not doctor.failed(list(checks.values()))  # a missing source is never a failure
+
+
+# 17:00 UTC is the same calendar day from UTC-12 through UTC+6. Noon UTC stays on that
+# date through UTC+11, and a one-day shift (UTC+12 to UTC+14) still leaves the fixture's
+# gap: 12 days back stays inside the 14-day diary window, 16 days back stays outside.
+DIARY_NOW = datetime(2026, 10, 13, 17, 0, tzinfo=timezone.utc)
+
+
+def _quiet_doctor(monkeypatch, tmp_path):
+    _stub_schedule(monkeypatch)
+    monkeypatch.setattr(doctor.sys, "platform", "darwin")
+    monkeypatch.setattr(doctor.Path, "home", classmethod(lambda cls: tmp_path / "home"))
+
+
+def _turn(day, text):
+    return [(f"{day}T12:00:00Z", "user", text), (f"{day}T12:05:00Z", "assistant", "done")]
+
+
+def test_doctor_warns_for_an_unwritten_old_day_only_when_diary_enabled(cfg, monkeypatch, tmp_path):
+    _quiet_doctor(monkeypatch, tmp_path)
+    today = DIARY_NOW.astimezone().date()
+    older = (today - timedelta(days=12)).isoformat()
+    inside = (today - timedelta(days=10)).isoformat()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    outside = (today - timedelta(days=16)).isoformat()
+    seed(cfg, "older", _turn(older, "oldest unwritten"))
+    seed(cfg, "inside", _turn(inside, "also unwritten"))
+    seed(cfg, "same", _turn(inside, "same day, second session"))
+    seed(cfg, "yesterday", _turn(yesterday, "yesterday waits for tonight"))
+    seed(cfg, "outside", _turn(outside, "older than the diary window"))
+    warned = sorted({local_day(f"{older}T12:00:00Z"), local_day(f"{inside}T12:00:00Z")})
+    assert len(warned) == 2
+    assert all(day < yesterday for day in warned)
+    assert local_day(f"{yesterday}T12:00:00Z") >= yesterday
+    assert local_day(f"{outside}T12:00:00Z") < (today - timedelta(days=14)).isoformat()
+
+    off = doctor.run(cfg, DIARY_NOW, network=False)
+    assert not any(c.name in ("diary", "last index", "last diary") for c in off)
+
+    enabled = replace(cfg, diary_enabled=True)
+    checks = {c.name: c for c in doctor.run(enabled, DIARY_NOW, network=False)}
+    assert checks["diary"].status == "warn"
+    assert checks["diary"].detail == f"{len(warned)} day(s) still unwritten, oldest {warned[0]}"
+    assert checks["last index"].status == "warn" and checks["last diary"].status == "warn"
+
+    producer = replace(enabled, archive_host="user@archive-host")
+    names = [c.name for c in doctor.run(producer, DIARY_NOW, network=False)]
+    assert "diary" not in names and "last index" not in names and "last diary" not in names
+
+
+def test_doctor_treats_a_missing_diary_table_as_no_rows(cfg, monkeypatch, tmp_path):
+    _quiet_doctor(monkeypatch, tmp_path)
+    today = DIARY_NOW.astimezone().date()
+    day = (today - timedelta(days=10)).isoformat()
+    seed(cfg, "s", _turn(day, "unwritten without a diary table"))
+    con = connect(cfg)
+    con.execute("DROP TABLE diary")
+    con.close()
+    enabled = replace(cfg, diary_enabled=True)
+    checks = {c.name: c for c in doctor.run(enabled, DIARY_NOW, network=False)}
+    assert checks["diary"].status == "warn"
+    assert checks["diary"].detail == f"1 day(s) still unwritten, oldest {local_day(f'{day}T12:00:00Z')}"
+    con = duckdb.connect(str(db_path(cfg)), read_only=True)
+    try:
+        still_there = con.execute(
+            "SELECT 1 FROM information_schema.tables WHERE table_name = 'diary'").fetchone()
+    finally:
+        con.close()
+    assert not still_there  # the check is read-only: it must not recreate the table
+
+
+def test_doctor_skips_the_diary_check_when_the_database_is_locked(cfg, monkeypatch, tmp_path):
+    _quiet_doctor(monkeypatch, tmp_path)
+    today = DIARY_NOW.astimezone().date()
+    seed(cfg, "s", _turn((today - timedelta(days=10)).isoformat(), "would warn if the file opened"))
+    enabled = replace(cfg, diary_enabled=True)
+
+    def locked(*_args, **_kwargs):
+        raise duckdb.IOException("Could not set lock on file")
+
+    monkeypatch.setattr(duckdb, "connect", locked)
+    checks = doctor.run(enabled, DIARY_NOW, network=False)
+    assert not any(c.name == "diary" for c in checks)
+
+
+def test_doctor_does_not_warn_for_a_day_already_written(cfg, monkeypatch, tmp_path):
+    _quiet_doctor(monkeypatch, tmp_path)
+    today = DIARY_NOW.astimezone().date()
+    seed(cfg, "s", _turn((today - timedelta(days=10)).isoformat(), "already written"))
+    con = connect(cfg)
+    try:
+        found = gather(con, today - timedelta(days=14), today)
+        assert len(found) == 1
+        item = found[0]
+        con.execute("INSERT INTO diary (sid, day, input_hash, summary) VALUES (?, ?, ?, ?)",
+                    [item.sid, item.day, item.input_hash, '{"title": "t"}'])
+    finally:
+        con.close()
+    enabled = replace(cfg, diary_enabled=True)
+    checks = doctor.run(enabled, DIARY_NOW, network=False)
+    assert not any(c.name == "diary" for c in checks)
+    assert any(c.name == "last diary" for c in checks)
+
+
+def test_doctor_warns_when_a_saved_day_is_still_pending(cfg, monkeypatch, tmp_path):
+    _quiet_doctor(monkeypatch, tmp_path)
+    today = DIARY_NOW.astimezone().date()
+    day = (today - timedelta(days=10)).isoformat()
+    seed(cfg, "s", _turn(day, "hash no longer matches"))
+    con = connect(cfg)
+    con.execute("INSERT INTO diary (sid, day, input_hash) VALUES ('s', ?, NULL)", [local_day(f"{day}T12:00:00Z")])
+    con.close()
+    enabled = replace(cfg, diary_enabled=True)
+    checks = {c.name: c for c in doctor.run(enabled, DIARY_NOW, network=False)}
+    assert checks["diary"].detail == f"1 day(s) still unwritten, oldest {local_day(f'{day}T12:00:00Z')}"
+
+
+def test_doctor_diary_check_does_not_create_a_database(cfg, monkeypatch, tmp_path):
+    _quiet_doctor(monkeypatch, tmp_path)
+    enabled = replace(cfg, diary_enabled=True)
+    doctor.run(enabled, DIARY_NOW, network=False)
+    assert not db_path(cfg).exists()

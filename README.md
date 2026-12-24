@@ -24,7 +24,9 @@ the problem got less common. Everything runs on your machines and local models.
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
 - [Run it every week](#run-it-every-week)
+- [Run it every night](#run-it-every-night-optional)
 - [Using it day to day](#using-it-day-to-day)
+- [Finding a past session](#finding-a-past-session)
 - [Reading the weekly report](#reading-the-weekly-report)
 - [Configuration](#configuration)
 - [Choosing a judge model](#choosing-a-judge-model)
@@ -210,7 +212,7 @@ You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). The collect,
 steps need nothing else.
 
 ```bash
-git clone https://github.com/<you>/agent-lore-core
+git clone <this repository's URL> agent-lore-core
 cd agent-lore-core
 uv sync
 
@@ -278,11 +280,49 @@ tested by the author yet; tell us what you find.
 **Windows:** `scripts/weekly-backup.ps1` runs the producer steps, and with `-ArchiveHost` the full analysis chain. Create a
 Task Scheduler task that runs
 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\agent-lore-core\scripts\weekly-backup.ps1 -ArchiveHost`
-weekly.
+weekly. The model steps wait for 24,000 MiB of free video memory; `-GpuFreeMiB` changes that. With only one machine, add `-WaitMinutes 0` so it does not wait an hour for other machines' archives.
+
+**A Windows archive host reached over ssh** must use PowerShell as the OpenSSH shell (the default is `cmd.exe`). In an
+elevated PowerShell on that machine:
+
+```powershell
+New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -PropertyType String -Force `
+  -Value C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+```
 
 **Several machines.** Set `archive_host = "user@host"` and `archive_host_dir` on each producer so `push` sends its
 archive over ssh. On the archive host run the full chain (it starts with `inbox` and `unpack`). With no direct route,
 set `inbox_repo` and `archive_host = "inbox"` to use the drop box.
+
+## Run it every night (optional)
+
+The nightly run keeps search current and writes the diary, so yesterday's work can be found today.
+
+| Machine | Script | What it runs |
+|---|---|---|
+| Producer (macOS) | `scripts/nightly.sh` | `collect`, `archive`, `push` |
+| Archive host (Windows) | `scripts/nightly.ps1` | `collect`, `inbox`, `unpack`, `ingest`, `index`, then the diary |
+
+Schedule the producers before the host. The author uses 1:11 am and 2:11 am:
+
+```
+# macOS producer, crontab -e
+11 1 * * *  /path/to/agent-lore-core/scripts/nightly.sh >> /home/user/agent-lore-nightly.log 2>&1
+```
+
+On Windows, create a Task Scheduler task that runs
+`powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\agent-lore-core\scripts\nightly.ps1` on the nights
+the weekly task does not run. Name the weekly task `agent-lore weekly backup`: the nightly script skips itself while a
+task of that name is running, and the weekly run ends with its own `index` and diary.
+
+The diary is **new and lightly tested**. It stays off until you set `diary_enabled = true`, so run
+`uv run agent-lore diary` yourself first and read what it writes. It sends excerpts of your conversations to
+`lmstudio_url`, so keep that pointed at your own machine. With `judge_load = true` it loads that model through
+LM Studio's `lms` command and unloads it afterwards. With LM Studio on the same machine (`localhost:1234`) the model
+must already be loaded otherwise; any other OpenAI-compatible server just has to be serving it. On one machine that is not Windows, run
+`collect`, `ingest`, `index`, `diary --scheduled` and `index` again from cron. On a Windows host the nightly
+scripts wait for 24,000 MiB of free video memory before using a model; lower it
+with `-GpuFreeMiB` to suit your card. Name the nightly task `agent-lore nightly`, so the weekly run can wait for it.
 
 ## Using it day to day
 
@@ -302,6 +342,25 @@ uv run agent-lore review record --pattern <id> --title "a hook I wrote" --date 2
 
 Typical rhythm: read the report on Monday morning, review the new proposals (a few minutes), merge the ones you like,
 and run `review sync` so the outcome clock starts.
+
+## Finding a past session
+
+`agent-lore index` builds a search file from everything loaded (no model), and `agent-lore find` reads only that file:
+
+```bash
+# prefix each with `uv run`
+agent-lore find "login redirect"               # every word must appear somewhere in the session
+agent-lore find --since 2026-01-01 --project web "login"
+agent-lore find --show <session id>            # what you and the agent said in it
+agent-lore day 2026-01-15                      # that day's diary file
+```
+
+Run `agent-lore index` first, and again after new sessions are loaded (the nightly run does this).
+
+Each result shows the day, machine, agent, project, the matching line and, for Claude Code and Codex, the command
+that reopens the session. `agent-lore diary` writes a short daily Markdown diary with a local model; the files stay in
+your data folder. From another machine, set `archive_host` and `host_repo` and `find` and `day` run on the archive host
+over ssh.
 
 ## Reading the weekly report
 
@@ -334,9 +393,16 @@ The config is TOML. `config.example.toml` has every key with comments. The ones 
 | `judge_max_per_run`, `judge_max_minutes` | Ceilings on one judge run, so it cannot run forever. |
 | `judge_skip_rules` | Rules never sent to the judge (noisy rules are cheaper to leave out). |
 | `draft_model`, `proposals_per_week` | The model that drafts fixes and how many to draft per week. |
+| `diary_enabled`, `diary_model` | Turn on the scheduled diary and choose its model (default `judge_model`). |
+| `judge_load` | Load the model with LM Studio's `lms` for a run and unload it after. |
+| `host_repo` | Producers: the repository folder on the archive host, for `find` and `day` over ssh. |
+| `quiet_status_url` | Optional. A status page of your own that pauses model work while it says `Quiet until`; most people leave it unset. |
 | `rule_targets` | Where each agent loads global instructions from, so proposals can find them. |
 
 ## Choosing a judge model
+
+The exact questions the judge is asked, and every other prompt, are in [docs/prompts.md](docs/prompts.md). To gather
+someone else's history with their own agent, use [docs/collect-prompt.md](docs/collect-prompt.md).
 
 The judge reads a few turns around each flag and answers: was this a real problem, how costly, what category. A larger
 instruction-following model is more accurate; a small one is faster and cheaper. **Measure on your own data before you
@@ -390,7 +456,7 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
   unpacked without size limits.
 - **Proposals are written by a model from your transcripts,** so text in a transcript can influence them. Read the
   whole diff before you accept one.
-- **Live databases of some editors** (Cursor, Gemini) are copied file by file; a copy taken mid-write can be unreadable
+- **Live databases of some editors** (the Cursor CLI, Gemini) are copied file by file; a copy taken mid-write can be unreadable
   until the next run.
 - **Early software.** Setup is by hand, and Linux scheduling and several Windows and macOS paths have had limited
   testing.

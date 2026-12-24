@@ -1,8 +1,10 @@
 from __future__ import annotations
 import argparse
+from dataclasses import replace
+import os
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from agent_lore.config import load
@@ -13,7 +15,7 @@ def _emit(payload: object) -> None:
     _last[0] = payload
     print(json.dumps(payload))
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None, served: bool = False) -> None:
     parser = argparse.ArgumentParser(prog="agent-lore")
     parser.add_argument("--config", type=Path, default=None)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -97,8 +99,35 @@ def main(argv: list[str] | None = None) -> None:
     score_p.add_argument("--labels", type=Path, required=True)
     score_p.add_argument("--judges", nargs="*", default=None)
 
+    diary_p = sub.add_parser("diary", help="write the daily diary with a local model (archive host)")
+    diary_p.add_argument("--since", type=date.fromisoformat, default=None, help="default: 14 days back")
+    diary_p.add_argument("--scheduled", action="store_true", help="do nothing unless diary_enabled is set")
+    diary_p.add_argument("--redo", action="store_true", help="rewrite unchanged days too")
+    sub.add_parser("index", help="rebuild the search index")
+    find_p = sub.add_parser("find", help="find a past session (from a producer: on the archive host)")
+    find_p.add_argument("words", nargs="*")
+    find_p.add_argument("--show", default=None, metavar="ID", help="print that session's text")
+    find_p.add_argument("--since", type=date.fromisoformat, default=None, help="last active on or after YYYY-MM-DD")
+    find_p.add_argument("--project", default=None)
+    find_p.add_argument("--limit", type=int, default=10)
+    day_p = sub.add_parser("day", help="print one day's diary file")
+    day_p.add_argument("date")
+    sub.add_parser("remote", help="run a find or day sent on standard input (used over ssh)")
+
     args = parser.parse_args(argv)
+    os.umask(0o077)  # everything written here holds conversations; no effect on Windows
+    if args.command == "find" and args.since:
+        args.since = args.since.isoformat()  # search compares dates as text
+    if args.command == "find" and not (args.words or args.show):
+        parser.error("find needs words or --show")
+    if args.command == "remote":
+        from agent_lore import remote
+        keep = ["--config", str(args.config)] if args.config else []
+        main(keep + remote.parse(sys.stdin.read()), served=True)
+        return
     cfg = load(args.config)
+    if served:
+        cfg = replace(cfg, archive_host="")  # this is the host: answer here
 
     from agent_lore import runlog
     if args.command not in runlog.STAGES:
@@ -113,7 +142,45 @@ def main(argv: list[str] | None = None) -> None:
     except BaseException as exc:
         runlog.record(cfg, args.command, False, f"{type(exc).__name__}: {exc}"[:300], started)
         raise
-    runlog.record(cfg, args.command, True, _last[0], started)
+    # These two carry on past a bad file and exit 0, so the rest of the chain runs; the log still says it failed.
+    partial = args.command in ("collect", "ingest") and isinstance(_last[0], dict) and bool(_last[0].get("errors"))
+    runlog.record(cfg, args.command, not partial, _last[0], started)
+
+def _search(args: argparse.Namespace, cfg) -> None:
+    """find and day print text for a person, locally on the archive host and over ssh from a producer."""
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure:
+        reconfigure(encoding="utf-8")  # a redirected Windows console would otherwise fail on accents
+    if cfg.archive_host:
+        from agent_lore import remote
+        why = remote.why_unavailable(cfg)
+        if why:
+            print(why)
+            sys.exit(1)
+        if args.command == "day":
+            forward = ["--", args.date]
+        else:
+            forward = []
+            for flag, value in (("--since", args.since), ("--project", args.project), ("--limit", str(args.limit)),
+                                ("--show", args.show)):
+                if value:
+                    # argparse reads a separate "-x" as another option, so attach it.
+                    forward += [f"{flag}={value}"] if value.startswith("-") else [flag, value]
+            forward += ["--", *args.words]
+        code = remote.send(cfg, args.command, forward)
+        if code:
+            sys.exit(code)
+        return
+    from agent_lore import search
+    from agent_lore.scrub import printable
+    if args.command == "day":
+        print(printable(search.read_day(cfg, args.date)), end="")
+    elif args.show:
+        print(printable(search.show(cfg, args.show)))
+    else:
+        print(printable(search.format_results(
+            search.find(cfg, " ".join(args.words), args.since, args.project, args.limit))))
+
 
 def _day(text: str | None) -> datetime:
     """A --date value (YYYY-MM-DD or a full timestamp) as an aware datetime; none means now."""
@@ -163,6 +230,17 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace, cfg) ->
     elif args.command == "judge":
         from agent_lore.judge.pipeline import run
         _emit(run(cfg, limit=args.limit).as_dict())
+    elif args.command == "diary":
+        from agent_lore.diary import run
+        result = run(cfg, since=args.since, scheduled=args.scheduled, redo=args.redo)
+        _emit(result)
+        if result.get("unloaded"):
+            sys.exit(75)
+    elif args.command == "index":
+        from agent_lore.search import build_index
+        _emit(build_index(cfg))
+    elif args.command in ("find", "day"):
+        _search(args, cfg)
     elif args.command == "surface":
         from agent_lore.surface import build
         _emit(build(cfg, args.out))

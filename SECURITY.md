@@ -24,4 +24,7 @@ the target folder when unpacking).
 - Nothing is sent anywhere unless you configure a remote archive host, a drop-box repository, or a hosted judge.
 - Proposed fixes go to a new branch; nothing is applied automatically.
 
+New files are readable only by your user on macOS and Linux. Run `chmod 700` on a data folder made by an older
+version, and on Windows keep it somewhere only your account can read.
+
 Encrypt the disk that holds the data folder, and rotate any secret that has ever appeared in a conversation.

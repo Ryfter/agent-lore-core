@@ -224,7 +224,7 @@ def test_stored_text_is_rescrubbed_when_the_patterns_change(tmp_path):
     assert again["skipped"] == 0 and again["sessions"] == 1
 
 
-def test_rows_that_cannot_be_rescrubbed_are_dropped(tmp_path, monkeypatch):
+def test_rows_that_cannot_be_reread_are_cleaned_not_dropped(tmp_path, monkeypatch):
     from pathlib import Path
     from agent_lore import ingest as ing
     from agent_lore.collect import collect
@@ -237,6 +237,8 @@ def test_rows_that_cannot_be_rescrubbed_are_dropped(tmp_path, monkeypatch):
     ing.ingest(cfg)
     con = connect(cfg)
     con.execute("UPDATE files SET scrub_version = NULL")
+    total = con.execute("SELECT count(*) FROM turns").fetchone()[0]
+    con.execute("UPDATE turns SET text = 'DB_PASSWORD=hunter2hunter2'")  # as an older pattern set left it
     con.close()
 
     def boom(path):
@@ -245,5 +247,14 @@ def test_rows_that_cannot_be_rescrubbed_are_dropped(tmp_path, monkeypatch):
     monkeypatch.setitem(ing.PARSERS, "claude_code", boom)
     assert ing.ingest(cfg)["errors"] == 1
     con = connect(cfg)
-    assert con.execute("SELECT count(*) FROM turns").fetchone()[0] == 0
+    assert con.execute("SELECT count(*) FROM turns").fetchone()[0] == total > 0
+    assert con.execute("SELECT count(*) FROM turns WHERE text LIKE '%hunter2%'").fetchone()[0] == 0
+    raw = Path(con.execute("SELECT raw_path FROM files").fetchone()[0])
+    con.execute("UPDATE turns SET text = 'DB_PASSWORD=hunter2hunter2'")
+    con.close()
+    raw.unlink()  # the database is now the only copy
+    ing.ingest(cfg)
+    con = connect(cfg)
+    assert con.execute("SELECT count(*) FROM turns").fetchone()[0] == total
+    assert con.execute("SELECT count(*) FROM turns WHERE text LIKE '%hunter2%'").fetchone()[0] == 0
     con.close()

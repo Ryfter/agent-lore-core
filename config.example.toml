@@ -22,10 +22,16 @@ lmstudio_url = "http://localhost:1234/v1"
 # judge_confirm_at = 0.2
 # judge_load = true                     # load it with a 24k context for the run (run on the LM Studio host)
 # judge_urls = ["http://localhost:1234/v1"]
-# judge_max_per_run = 300
 # judge_max_per_run = 300               # ceiling on flags per run
 # judge_max_minutes = 360               # stop starting flags after this long (0: no time limit)
 # judge_skip_rules = ["token_hog", "interrupt", "long_session"]  # never judged: under 10% real on the backlog
+# Nightly diary, archive host only. Stays off until you have read a run.
+# diary_model defaults to judge_model; a +nothink suffix is ignored. quiet_status_url is the quiet page.
+# host_repo is this repo's folder on the archive host, so a producer can search there.
+# diary_enabled = false
+# diary_model = "qwen/qwen3.8-27b"
+# quiet_status_url = "http://quiet-host/status"
+# host_repo = "C:/dev/agent-lore-core"
 # Tier-3 proposals, analysis host. draft_model defaults to judge_model.
 # draft_model = "qwen/qwen3.8-27b"
 # proposals_per_week = 5

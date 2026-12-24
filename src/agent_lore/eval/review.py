@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import shutil
+
+from agent_lore.scrub import printable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -19,7 +21,7 @@ def _screen_height() -> int:
 
 
 def _show_window(print_fn, input_fn, header: str, window: str, height: int) -> None:
-    lines = window.splitlines() or [""]
+    lines = printable(window).splitlines() or [""]
     if len(lines) <= height:
         print_fn(_CLEAR)
         print_fn(header)

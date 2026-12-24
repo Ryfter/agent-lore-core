@@ -11,7 +11,7 @@ import duckdb
 from agent_lore.collect import state_db
 from agent_lore.config import Config
 from agent_lore.db import connect
-from agent_lore.scrub import VERSION as SCRUB_VERSION
+from agent_lore.scrub import VERSION as SCRUB_VERSION, scrub_json
 from agent_lore.parsers import PARSERS, PARSER_VERSION, ParseResult, companions, native_id, session_file
 from agent_lore.projects import excluded_cwd, normalize_project
 from agent_lore.scrub import scrub
@@ -29,6 +29,9 @@ def _scrub(value: str | None) -> str | None:
     if value is None:
         return None
     return scrub(value).text
+
+def _scrub_json(value: str | None) -> str | None:
+    return None if value is None else scrub_json(value)
 
 def _total(values: list[int | None]) -> int | None:
     nums = [v for v in values if v is not None]
@@ -118,12 +121,35 @@ def _drop_raw(con: duckdb.DuckDBPyConnection, raw: str) -> None:
     for (sid,) in con.execute("SELECT sid FROM sessions WHERE raw_path = ?", [raw]).fetchall():
         _delete_sid(con, sid)
 
-def _drop_unscrubbed(con: duckdb.DuckDBPyConnection) -> None:
-    """Rows stored under older scrub patterns that this run could not re-read are removed rather than kept; the
-    raw file is untouched, so a later run restores them. Judgments are keyed by flag id and are not affected."""
-    for (raw,) in con.execute("SELECT raw_path FROM files WHERE scrub_version IS DISTINCT FROM ?", [SCRUB_VERSION]).fetchall():
-        _drop_raw(con, raw)
-        con.execute("DELETE FROM files WHERE raw_path = ?", [raw])
+_STORED_TEXT = (
+    ("turns", {"text": _scrub, "reasoning": _scrub, "raw_json": _scrub_json}),
+    ("tool_calls", {"key_arg": _scrub, "input_json": _scrub_json, "result_text": _scrub, "error_text": _scrub}),
+)
+
+
+def _rescrub_stored(con: duckdb.DuckDBPyConnection) -> None:
+    """Clean rows stored under older scrub patterns that this run could not re-read, where they are. Never delete
+    them: when the raw file is gone, the database is the only copy. A file still on disk keeps its old version, so a
+    later run reads it again."""
+    stale = con.execute("SELECT raw_path FROM files WHERE scrub_version IS DISTINCT FROM ?", [SCRUB_VERSION]).fetchall()
+    for (raw,) in stale:
+        con.execute("BEGIN TRANSACTION")
+        try:
+            for table, columns in _STORED_TEXT:
+                names = ", ".join(columns)
+                rows = con.execute(f"SELECT t.rowid, {names} FROM {table} t JOIN sessions s ON s.sid = t.sid "
+                                   "WHERE s.raw_path = ?", [raw]).fetchall()
+                for rowid, *values in rows:
+                    clean = [fn(value) for fn, value in zip(columns.values(), values)]
+                    if clean != values:
+                        sets = ", ".join(f"{name} = ?" for name in columns)
+                        con.execute(f"UPDATE {table} SET {sets} WHERE rowid = ?", [*clean, rowid])
+            if not Path(raw).is_file():
+                con.execute("UPDATE files SET scrub_version = ? WHERE raw_path = ?", [SCRUB_VERSION, raw])
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
 
 
 def _exclude(con: duckdb.DuckDBPyConnection, item: _Item, cwd: str | None, digest: str, version: int) -> None:
@@ -207,7 +233,7 @@ def _insert(con: duckdb.DuckDBPyConnection, cfg: Config, item: _Item, sid: str, 
                 [
                     sid, t.seq, t.native_id, t.ts, t.role, t.user_kind, t.is_subagent,
                     _scrub(t.text), _scrub(t.reasoning), t.tokens_in, t.tokens_out,
-                    t.tokens_cache, t.model, _scrub(t.raw_json),
+                    t.tokens_cache, t.model, _scrub_json(t.raw_json),
                 ]
                 for t in result.turns
             ],
@@ -221,7 +247,7 @@ def _insert(con: duckdb.DuckDBPyConnection, cfg: Config, item: _Item, sid: str, 
         used_ids.add(cid)
         calls.append([
             sid, cid, call.turn_seq, call.seq, call.tool_name, call.tool_class,
-            _scrub(call.key_arg), _scrub(call.input_json), _scrub(call.result_text),
+            _scrub(call.key_arg), _scrub_json(call.input_json), _scrub(call.result_text),
             call.is_error, _scrub(call.error_text),
         ])
     if calls:
@@ -364,7 +390,7 @@ def ingest(cfg: Config) -> dict[str, int]:
             counts["turns"] += n_turns
             counts["tool_calls"] += n_calls
         counts["pruned"] = _prune(con, {str(item.path) for item in items})
-        _drop_unscrubbed(con)
+        _rescrub_stored(con)
         counts["context_snapshots"], ctx_errors = _load_context(con, cfg)
         counts["errors"] += ctx_errors
         return counts

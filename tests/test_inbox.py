@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import subprocess
 
 import pytest
@@ -121,3 +122,36 @@ def test_send_without_a_repo_is_an_error_and_receive_without_one_does_nothing(tm
     cfg = Config(machine="work", data_dir=tmp_path, dev_roots=[], archive_host="inbox")
     assert send(cfg).errors
     assert receive(Config(machine="archive-host", data_dir=tmp_path, dev_roots=[])).as_dict()["received"] == []
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="needs links")
+def test_a_link_in_the_drop_box_is_never_followed(tmp_path, remote):
+    """A committed link arrives as a plain file, so writing under its name cannot leave the checkout."""
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(remote), str(other)], check=True)
+    os.symlink(tmp_path, other / "out")
+    for args in (["add", "out"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "link"],
+                 ["push", "-q", "origin", "HEAD:main"]):
+        subprocess.run(["git", "-C", str(other), *args], check=True)
+    repo = Repo(str(remote), tmp_path / "checkout")
+    repo.sync()
+    assert not (repo.path / "out").is_symlink()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs links")
+def test_a_checkout_made_before_links_were_disabled_is_not_followed(tmp_path, remote):
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", str(remote), str(other)], check=True)
+    os.symlink(tmp_path, other / "out")
+    for args in (["add", "out"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "link"],
+                 ["push", "-q", "origin", "HEAD:main"]):
+        subprocess.run(["git", "-C", str(other), *args], check=True)
+    old = tmp_path / "checkout"
+    subprocess.run(["git", "clone", "-q", "-b", "main", str(remote), str(old)], check=True)  # an ordinary clone
+    assert (old / "out").is_symlink()
+    repo = Repo(str(remote), old)
+    try:
+        repo.sync()
+    except subprocess.CalledProcessError:
+        return  # refused
+    assert not (old / "out").is_symlink()

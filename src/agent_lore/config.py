@@ -50,6 +50,18 @@ class Config:
     draft_model: str = ""
     rule_targets: tuple[dict, ...] = ()
     proposals_per_week: int = 5
+    # Nightly diary, archive host. Off until diary_enabled, so a pushed build does not write one before
+    # it has been read. An empty diary_model means judge_model. quiet_status_url is the quiet page;
+    # host_repo is this repo's folder on the archive host.
+    diary_enabled: bool = False
+    diary_model: str = ""
+    quiet_status_url: str = ""
+    host_repo: str = ""
+
+    @property
+    def diary_model_name(self) -> str:
+        """Model id for the diary: diary_model, else judge_model, without a +nothink suffix."""
+        return (self.diary_model or self.judge_model).removesuffix("+nothink")
 
     @property
     def judge_kind(self) -> str:
@@ -63,7 +75,7 @@ class Config:
         return self.judge_model if self.judge_kind == "local" else ""
 
 def load(path: Path | None = None) -> Config:
-    raw = tomllib.loads((path or default_path()).read_text())
+    raw = tomllib.loads((path or default_path()).read_text(encoding="utf-8-sig"))
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(raw["machine"])):
         raise ValueError("machine must be a short plain name: letters, digits, . _ -")
     return Config(machine=raw["machine"], data_dir=Path(raw.get("data_dir", "~/AgentTranscripts")).expanduser(),
@@ -80,4 +92,6 @@ def load(path: Path | None = None) -> Config:
                   judge_load=bool(raw.get("judge_load", False)),
                   judge_skip_rules=tuple(raw.get("judge_skip_rules", list(Config.judge_skip_rules))),
                   draft_model=raw.get("draft_model", ""), rule_targets=tuple(raw.get("rule_targets", [])),
-                  proposals_per_week=int(raw.get("proposals_per_week", 5)))
+                  proposals_per_week=int(raw.get("proposals_per_week", 5)),
+                  diary_enabled=bool(raw.get("diary_enabled", False)), diary_model=raw.get("diary_model", ""),
+                  quiet_status_url=raw.get("quiet_status_url", ""), host_repo=raw.get("host_repo", ""))

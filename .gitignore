@@ -1,4 +1,4 @@
-# Data never lives in the repo (see AGENTS.md rule 4)
+# Data never lives in the repo
 AgentTranscripts/
 *.duckdb
 *.duckdb.wal

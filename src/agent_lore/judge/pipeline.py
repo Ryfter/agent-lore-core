@@ -22,6 +22,7 @@ import duckdb
 
 from agent_lore.config import Config
 from agent_lore.db import connect
+from agent_lore.modelload import CONTEXT_TOKENS, ensure_loaded as _ensure_loaded, lms as _lms
 from agent_lore.detect import build_window
 from agent_lore.judge.base import Judge, JudgeResult
 from agent_lore.judge.grokcli import GrokCLIJudge
@@ -115,7 +116,6 @@ def _failed(con, flag_id: str, judge: str, error: str | None) -> None:
 # reasoning_effort "low"; a 3,000-token budget cut off most of their answers. The model needs a
 # context of at least CONTEXT_TOKENS (a window is up to ~5k tokens), and a slow answer needs a long timeout.
 THINK_MAX_TOKENS = 12000
-CONTEXT_TOKENS = 24576
 TIMEOUT_S = 600
 
 
@@ -153,22 +153,6 @@ class _Unavailable:
 
     def ask(self, window, questions) -> JudgeResult:
         return JudgeResult({}, False, self.error, 0.0, self.name)
-
-
-def _lms(*args: str) -> str:
-    proc = subprocess.run(["lms", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=900)
-    if proc.returncode != 0:
-        raise RuntimeError((proc.stderr or proc.stdout or f"lms exited {proc.returncode}").strip()[-300:])
-    return proc.stdout
-
-
-def _ensure_loaded(model: str, lms) -> bool:
-    """Load model unless it is already loaded; True if it already was."""
-    if any(m.get("identifier") == model for m in json.loads(lms("ps", "--json") or "[]")):
-        return True
-    lms("load", model, "-c", str(CONTEXT_TOKENS), "--gpu", "max", "--parallel", "1", "-y", "--identifier", model)
-    return False
 
 
 def _recover(cfg: Config, lms=None) -> None:

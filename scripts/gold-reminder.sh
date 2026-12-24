@@ -1,6 +1,7 @@
 #!/bin/bash
 # Weekly nudge to keep labeling the human gold set (macOS).
 # Shows progress; "Label now" opens Terminal on `agent-lore gold`, which resumes where you stopped.
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"

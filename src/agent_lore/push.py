@@ -48,7 +48,7 @@ class SshTransport:
         self.opts = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=20"]
 
     def _remote(self, rel: str) -> str:
-        if not _SAFE.match(rel):
+        if not _SAFE.fullmatch(rel):
             raise ValueError(f"unsafe archive path: {rel}")
         return f"{self.base}/{rel}"
 

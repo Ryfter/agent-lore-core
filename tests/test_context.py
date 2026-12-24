@@ -49,7 +49,7 @@ def test_manifest_records_repos_files_and_hashes_never_contents(tmp_path):
     (dev / "alpha" / ".claude/settings.local.json").write_text(json.dumps({"token": SECRET}))
     (dev / "notarepo").mkdir()
     (home / ".claude/rules").mkdir(parents=True)
-    (home / ".claude/rules/a.md").write_text("be nice\n")
+    (home / ".claude/rules/a.md").write_bytes(b"be nice\n")  # text mode would write CRLF on Windows
     (home / ".claude/settings.json").write_text(json.dumps({"env": {"KEY": SECRET}}))
     m = build_manifest(_cfg(tmp_path, [dev]), home=home, run=_no_run)
     repos = {r["path"]: r for r in m["repos"]}

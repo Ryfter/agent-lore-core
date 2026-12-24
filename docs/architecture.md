@@ -41,6 +41,26 @@ inbox -> unpack -> ingest -> detect -> judge -> patterns -> merge -> propose -> 
 | merge | A model folds near-duplicate patterns into one and writes a two-sentence summary. Code validates the grouping. |
 | propose | For the top new patterns, a model drafts either a short rule or a description of a design change. |
 | report | Writes the weekly Markdown report. |
+| surface | Writes patterns and fixes as scrubbed Markdown notes plus an index, for other tools to read. |
+
+## Search and the diary
+
+```
+collect -> archive -> push                                   (producers, nightly)
+collect -> inbox -> unpack -> ingest -> index -> diary -> index   (archive host, nightly)
+```
+
+| Command | What it does |
+|---|---|
+| index | Rebuilds a search file from everything loaded. Code only. |
+| find, day | Read the search file and the diary. They never open the main database. |
+| diary | A local model writes a few lines per session, grouped by day, as Markdown in the data folder. Code chooses the sessions and renders the files; the model only summarizes. |
+
+A producer with `host_repo` set runs `find` and `day` on the archive host over ssh. The search words travel as JSON on
+standard input and are never put on the ssh command line, and the host accepts only those two commands. That limits what
+this program will run for a caller; it does not limit what the ssh key itself can do on the host.
+
+The model prompts are listed in [prompts.md](prompts.md).
 
 ## Analysis tiers
 
@@ -68,7 +88,9 @@ fell by the target", not as proof of cause.
   archive/<machine>/YYYY-Www.tar.zst
   lore.duckdb                     derived: sessions, turns, tool calls, flags, incidents, patterns
   proposals/                      one JSON file per drafted fix
+  search.sqlite                   derived: the search file
   reports/YYYY-Www.md
+  diary/                          daily Markdown, once the diary is on
 ```
 
 ## Secret removal

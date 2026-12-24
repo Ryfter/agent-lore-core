@@ -111,6 +111,8 @@ def _stages(cfg: Config, now: datetime) -> list[Check]:
     expected = ["collect", "archive"] + (["push"] if cfg.archive_host else ["unpack", "ingest", "detect", "report"])
     if cfg.judge_name and not cfg.archive_host:
         expected[-1:-1] = ["judge", "patterns", "merge", "propose"]
+    if cfg.diary_enabled and not cfg.archive_host:
+        expected += ["index", "diary"]
     checks = []
     for stage in expected:
         row = last.get(stage)
@@ -122,6 +124,34 @@ def _stages(cfg: Config, now: datetime) -> list[Check]:
         checks.append(Check(f"last {stage}", status,
                             f"{row['at'][:16]} ({age.days} days ago){'' if row.get('ok') else ', failed'}"))
     return checks
+
+
+def _unwritten(cfg: Config, now: datetime) -> list[Check]:
+    """Days before yesterday that still have no current diary entry: the night run is skipping or failing."""
+    if cfg.archive_host or not cfg.diary_enabled or not db_path(cfg).is_file():
+        return []
+    import duckdb
+
+    from agent_lore.diary_select import gather
+    today = now.astimezone().date()
+    try:
+        con = duckdb.connect(str(db_path(cfg)), read_only=True)
+        try:
+            found = gather(con, today - timedelta(days=14), today)
+            saved = {}
+            if con.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'diary'").fetchone():
+                saved = {(sid, day): hashed
+                         for sid, day, hashed in con.execute("SELECT sid, day, input_hash FROM diary").fetchall()}
+        finally:
+            con.close()
+    except duckdb.Error:
+        return []  # another run holds the database; the database check already says so
+    yesterday = (today - timedelta(days=1)).isoformat()
+    days = sorted({item.day for item in found
+                   if item.day < yesterday and saved.get((item.sid, item.day)) != item.input_hash})
+    if not days:
+        return []
+    return [Check("diary", "warn", f"{len(days)} day(s) still unwritten, oldest {days[0]}")]
 
 
 def _check_ins(cfg: Config, now: datetime) -> list[Check]:
@@ -199,6 +229,7 @@ def run(cfg: Config, now: datetime | None = None, network: bool = True) -> list[
         checks.append(_archive_host(cfg))
         checks.append(_lmstudio(cfg))
     checks += _stages(cfg, now)
+    checks += _unwritten(cfg, now)
     checks += _check_ins(cfg, now)
     return checks
 
