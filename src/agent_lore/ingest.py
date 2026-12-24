@@ -14,7 +14,6 @@ from agent_lore.db import connect
 from agent_lore.scrub import VERSION as SCRUB_VERSION, scrub_json
 from agent_lore.parsers import PARSERS, PARSER_VERSION, ParseResult, companions, native_id, session_file
 from agent_lore.projects import excluded_cwd, normalize_project
-from agent_lore.scrub import scrub
 
 _KEYS = ("files", "sessions", "turns", "tool_calls", "bad_lines", "skipped", "excluded", "pruned", "context_snapshots", "errors")
 
@@ -26,11 +25,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 def _scrub(value: str | None) -> str | None:
-    if value is None:
-        return None
-    return scrub(value).text
-
-def _scrub_json(value: str | None) -> str | None:
+    """Any stored field may be, or hold, JSON: a pasted config, a tool result, the raw record."""
     return None if value is None else scrub_json(value)
 
 def _total(values: list[int | None]) -> int | None:
@@ -122,8 +117,8 @@ def _drop_raw(con: duckdb.DuckDBPyConnection, raw: str) -> None:
         _delete_sid(con, sid)
 
 _STORED_TEXT = (
-    ("turns", {"text": _scrub, "reasoning": _scrub, "raw_json": _scrub_json}),
-    ("tool_calls", {"key_arg": _scrub, "input_json": _scrub_json, "result_text": _scrub, "error_text": _scrub}),
+    ("turns", {"text": _scrub, "reasoning": _scrub, "raw_json": _scrub}),
+    ("tool_calls", {"key_arg": _scrub, "input_json": _scrub, "result_text": _scrub, "error_text": _scrub}),
 )
 
 
@@ -233,7 +228,7 @@ def _insert(con: duckdb.DuckDBPyConnection, cfg: Config, item: _Item, sid: str, 
                 [
                     sid, t.seq, t.native_id, t.ts, t.role, t.user_kind, t.is_subagent,
                     _scrub(t.text), _scrub(t.reasoning), t.tokens_in, t.tokens_out,
-                    t.tokens_cache, t.model, _scrub_json(t.raw_json),
+                    t.tokens_cache, t.model, _scrub(t.raw_json),
                 ]
                 for t in result.turns
             ],
@@ -247,7 +242,7 @@ def _insert(con: duckdb.DuckDBPyConnection, cfg: Config, item: _Item, sid: str, 
         used_ids.add(cid)
         calls.append([
             sid, cid, call.turn_seq, call.seq, call.tool_name, call.tool_class,
-            _scrub(call.key_arg), _scrub_json(call.input_json), _scrub(call.result_text),
+            _scrub(call.key_arg), _scrub(call.input_json), _scrub(call.result_text),
             call.is_error, _scrub(call.error_text),
         ])
     if calls:

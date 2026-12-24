@@ -143,6 +143,7 @@ def _snapshot(path: Path, tmp: Path, drop: tuple[str, ...]) -> None:
 def _copy(path: Path, dest: Path) -> str:
     """Copy beside `dest`, then swap in: a full disk must not truncate the last good copy."""
     tmp = dest.with_name(dest.name + ".copy-tmp")
+    tmp.unlink(missing_ok=True)  # a leftover would keep its mode, and a link would be written through
     try:
         shutil.copyfile(path, tmp)  # not copy2: it would restore the source's world-readable mode
         st = path.stat()

@@ -11,6 +11,9 @@ class ScrubResult:
 # Bump when a pattern is added or changed: ingest then re-reads every file so stored text is re-scrubbed.
 VERSION = 3
 
+# `export API_KEY=` and its kin, right after a written-out newline. The pattern that uses it closes the group.
+_AFTER_NEWLINE = r"""(?i)((?<=\\n)[ \t]*(?:export[ \t]+|set[ \t]+|\$env:)?[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*[ \t]*[=:][ \t]*"""
+
 _PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----", re.S),
     re.compile(r"[sr]k_live_[A-Za-z0-9]{16,}"),
@@ -35,6 +38,10 @@ _PATTERNS = [
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._+/=\-]{16,}"),
     # .env, export and YAML assignments, indented or not; a quoted value may hold spaces
     re.compile(r"""(?im)^([ \t]*(?:export[ \t]+|set[ \t]+|\$env:)?[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*[ \t]*[=:][ \t]*)(?:"[^"\n]{8,}"|'[^'\n]{8,}'|[^\s"']\S{7,})"""),
+    # The same assignment after a written-out "\n", as in JSON quoted inside prose. The value's quotes are written
+    # out too (\" or \\\"), so it stops at a quote or a backslash and leaves the surrounding text readable.
+    re.compile(_AFTER_NEWLINE + r"""\\*["'])[^"'\\\n]{8,}"""),
+    re.compile(_AFTER_NEWLINE + r""")[^\s"'\\]{8,}"""),
 ]
 
 def scrub(text: str) -> ScrubResult:

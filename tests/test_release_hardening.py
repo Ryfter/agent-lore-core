@@ -5,6 +5,7 @@ import shutil
 
 from agent_lore import collect
 from agent_lore.diary_render import reopen
+from agent_lore.ingest import _scrub
 from agent_lore.scrub import printable, scrub_json
 
 
@@ -59,3 +60,54 @@ def test_odd_json_is_scrubbed_as_text_instead_of_crashing():
     assert scrub_json(deep) == deep
     big = '{"n": ' + "9" * 5000 + "}"
     assert scrub_json(big) == big
+
+
+def test_a_secret_in_json_typed_or_returned_by_a_tool_is_removed():
+    pasted = json.dumps({"note": "line\nexport API_KEY=hunter2hunter2"})
+    for text in (pasted, f"here is my config: {pasted} thanks"):
+        clean = _scrub(text)
+        assert "hunter2" not in clean
+        assert clean.endswith(('"}', "thanks"))  # the quoting around it survives
+
+
+def test_a_leftover_temp_file_is_replaced_not_reused(tmp_path):
+    src, dest, outside = tmp_path / "src", tmp_path / "dest", tmp_path / "outside"
+    src.write_text("new")
+    outside.write_text("untouched")
+    (tmp_path / "dest.copy-tmp").symlink_to(outside)
+    collect._copy(src, dest)
+    assert outside.read_text() == "untouched" and not dest.is_symlink() and dest.read_text() == "new"
+
+
+ASSIGNMENTS = [f"{lead}{name}{sep}{quote}{SECRET}{quote}"
+               for lead in ("", "export ", "  ", "set ", "$env:")
+               for name, sep in (("API_KEY", "="), ("DB_PASSWORD", " = "), ("auth_token", ": "))
+               for quote in ("", '"', "'")
+               for SECRET in ("Zq9xWv7uTs5r",)]
+
+
+def _wrappings(assignment):
+    inner = "line\n" + assignment + "\nend"
+    obj = json.dumps({"note": inner})
+    yield assignment
+    yield inner
+    yield obj
+    yield f"cfg: {obj} end"
+    yield f"command failed: {obj}"
+    yield json.dumps({"result": obj})
+    yield json.dumps({"result": f"output was {obj}"})
+    yield f"cfg: {json.dumps({'result': obj})}"
+    yield json.dumps([{"content": [{"text": f"see {obj}"}]}])
+
+
+def test_no_wrapping_of_an_assignment_lets_the_secret_through():
+    leaked = [text for a in ASSIGNMENTS for text in _wrappings(a) if "Zq9xWv7uTs5r" in _scrub(text)]
+    assert leaked == []
+
+
+def test_redacting_keeps_json_readable():
+    for assignment in ASSIGNMENTS:
+        obj = json.dumps({"note": "line\n" + assignment, "n": 1})
+        assert json.loads(_scrub(obj))["n"] == 1
+        inside = _scrub(f"cfg: {obj} end")
+        assert json.loads(inside.removeprefix("cfg: ").removesuffix(" end"))["n"] == 1
