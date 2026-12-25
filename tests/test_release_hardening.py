@@ -2,6 +2,9 @@
 import json
 import os
 import shutil
+import time
+
+import pytest
 
 from agent_lore import collect
 from agent_lore.diary_render import reopen
@@ -111,3 +114,104 @@ def test_redacting_keeps_json_readable():
         assert json.loads(_scrub(obj))["n"] == 1
         inside = _scrub(f"cfg: {obj} end")
         assert json.loads(inside.removeprefix("cfg: ").removesuffix(" end"))["n"] == 1
+
+
+FAKE = "Zq9xWv7uTs5r"
+
+
+@pytest.mark.parametrize("text", [
+    json.dumps({"password": "correct horse battery"}),
+    json.dumps({"password": "correct horse battery"}, indent=2),
+    'cfg: {"password": "correct horse battery"} end',
+    json.dumps({"api_key": "correct\thorse"}),
+    json.dumps({"password": 'abcd"efghijkl'}),
+    json.dumps({"result": json.dumps({"token": "correct horse battery"})}),
+])
+def test_a_sensitive_json_field_is_redacted_whole(text):
+    out = _scrub(text)
+    assert not any(part in out for part in ("horse", "battery", "efghijkl"))
+
+
+@pytest.mark.parametrize("name", ["AWS_SECRET_ACCESS_KEY", "SECRET_ACCESS_KEY", "secret_key", "private_key",
+                                  "AUTH_KEY", "ACCESS_KEY", "API_KEY_ID", "password1", "client_secret_value"])
+def test_sensitive_json_names_need_not_end_with_the_keyword(name):
+    assert FAKE not in _scrub(json.dumps({name: FAKE}))
+    assert FAKE not in _scrub(f'cfg: {{"{name}": "{FAKE}"}} end')
+
+
+@pytest.mark.parametrize("assignment", [f"API_KEY={FAKE}", f'API_KEY="{FAKE}"', f"DB_PASSWORD={FAKE}"])
+def test_an_assignment_that_is_a_whole_json_string_is_redacted(assignment):
+    obj = json.dumps({"note": assignment})
+    for text in (f"cfg: {obj} end", f"command failed: {obj}", json.dumps({"result": f"output was {obj}"}),
+                 json.dumps([{"content": [{"text": f"see {obj}"}]}])):
+        assert FAKE not in _scrub(text), text
+
+
+@pytest.mark.parametrize("text", [
+    f"Server=db;Password={FAKE};Uid=app",
+    json.dumps({"result": f"Server=db;Password={FAKE};Uid=app"}),
+    f"the password={FAKE} please",
+    f"failed PASSWORD={FAKE}",
+    f"run --api-key={FAKE} --verbose",
+    json.dumps({f"API_KEY={FAKE}": "ok"}),
+])
+def test_a_mid_line_assignment_is_redacted(text):
+    assert FAKE not in _scrub(text)
+
+
+@pytest.mark.parametrize("text", [
+    "sorted(rows, key=operator.itemgetter(1))",
+    "call(max_tokens=max_tokens_default)",
+    "use token = tokenizer.encode(text)",
+    '{"max_tokens": "unlimited-output", "primary_key": "customer_id"}',
+    '{"api_key_env": "OPENAI_API_KEY", "secret_file": "/etc/app/secret.txt"}',
+])
+def test_ordinary_code_stays_readable(text):
+    assert _scrub(text) == text
+
+
+def test_redacted_keys_do_not_swallow_each_other():
+    out = json.loads(_scrub(json.dumps({f"API_KEY={FAKE}": 1, "API_KEY=Aa1Bb2Cc3Dd4": 2})))
+    assert sorted(out.values()) == [1, 2]
+
+
+def test_a_long_identifier_does_not_stall_the_scrubber():
+    start = time.monotonic()
+    _scrub("password" * 100_000 + ' "' + "token" * 100_000)
+    assert time.monotonic() - start < 10
+
+
+@pytest.mark.parametrize("text", [
+    f"passwd: {FAKE}", f"pwd: {FAKE}", f"MYSQL_PWD: {FAKE}", f"api-key: {FAKE}", f"X-Api-Key: {FAKE}",
+    f"client-secret: {FAKE}", json.dumps({"note": f"passwd: {FAKE}", "n": 1}),
+    f"MYSQL_PWD={FAKE}", f"export MYSQL_PWD={FAKE}", f"db_pwd={FAKE}", json.dumps({"MYSQL_PWD": FAKE}),
+    f"passphrase={FAKE}", f"passphrase: {FAKE}", json.dumps({"passphrase": FAKE}),
+    json.dumps({"APP_KEY": "base64:" + FAKE}), json.dumps({"signing_key": FAKE}), json.dumps({"openai_key": FAKE}),
+    f"Authorization: token {FAKE}ABCD", f"PWD={FAKE}",
+])
+def test_the_usual_names_and_headers_are_redacted(text):
+    assert FAKE not in _scrub(text)
+
+
+def test_an_escaped_quote_does_not_end_a_password_inside_prose():
+    out = _scrub('cfg: {"password": "abcd\\"efghijklZZ"} end')
+    assert "efghijkl" not in out and out.endswith("} end")
+
+
+@pytest.mark.parametrize("text", [
+    "tokenizer = AutoTokenizer.from_pretrained(name)",
+    '{"secretary": "Ada Lovelace Extra"}',
+    "PWD=/srv/someone/project",
+    "OLDPWD=/srv/someone/project",
+    r"PWD=C:\work\someone",
+    json.dumps({"PWD": "/srv/someone/project"}),
+    '{"cache_key": "views/start/page", "primary_key": "customer_id"}',
+])
+def test_names_that_only_look_secret_stay_readable(text):
+    assert _scrub(text) == text
+
+
+def test_unclosed_private_key_headers_do_not_stall_the_scrubber():
+    start = time.monotonic()
+    _scrub("-----BEGIN PRIVATE KEY-----\nAAAA\n" * 20_000)
+    assert time.monotonic() - start < 10
