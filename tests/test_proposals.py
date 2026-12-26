@@ -229,3 +229,53 @@ def test_a_design_needs_no_instruction_file(tmp_path):
         proposals.draft(cfg, pid, ask=_ask({**GOOD, "kind": "rule"}), now=NOW)
     with pytest.raises(ValueError):
         proposals.draft(cfg, pid, ask=_ask({**GOOD, "kind": "hook"}), now=NOW)
+
+
+@pytest.mark.parametrize("push, hook", [(True, False), (False, True)])
+def test_a_failed_push_or_hook_never_blocks_a_retry(tmp_path, push, hook):
+    cfg, dev, pid = _setup(tmp_path)
+    proposals.propose(cfg, ask=_ask(GOOD), now=NOW)
+    prop = proposals.load_all(cfg)[0]
+    repo = dev / "dots"
+    if hook:
+        script = repo / ".git" / "hooks" / "post-checkout"
+        script.write_text("#!/bin/sh\nexit 1\n")
+        script.chmod(0o755)
+        with pytest.raises(SystemExit):
+            review.accept(cfg, prop["id"], now=NOW)
+        script.unlink()
+    out = review.accept(cfg, prop["id"], push=push, now=NOW)  # there is no remote, so the push fails
+    assert out["pushed"] is False and out["commit"]
+    assert ("push failed" in out.get("next", "")) == push
+
+
+def test_a_failed_accept_leaves_other_worktrees_alone(tmp_path):
+    cfg, dev, pid = _setup(tmp_path)
+    proposals.propose(cfg, ask=_ask(GOOD), now=NOW)
+    prop = proposals.load_all(cfg)[0]
+    repo = dev / "dots"
+    mine = tmp_path / "mine"
+    _git(repo, "worktree", "add", "-q", "-b", "mine", str(mine))
+    (mine / "staged.txt").write_text("staged\n")
+    _git(mine, "add", "staged.txt")
+    mine.rename(tmp_path / "unplugged")  # a drive that is not mounted right now
+    hook = repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    with pytest.raises(SystemExit):
+        review.accept(cfg, prop["id"], now=NOW)
+    (tmp_path / "unplugged").rename(mine)
+    status = subprocess.run(["git", "-C", str(mine), "status", "--short"], capture_output=True, text=True, check=True)
+    assert "A  staged.txt" in status.stdout
+    hook.unlink()
+    assert review.accept(cfg, prop["id"], now=NOW)["commit"]
+
+
+def test_accept_never_touches_a_branch_it_did_not_make(tmp_path):
+    cfg, dev, pid = _setup(tmp_path)
+    proposals.propose(cfg, ask=_ask(GOOD), now=NOW)
+    prop = proposals.load_all(cfg)[0]
+    _git(dev / "dots", "branch", f"agent-lore/{prop['id']}")
+    with pytest.raises(SystemExit, match="already exists"):
+        review.accept(cfg, prop["id"], now=NOW)
+    _git(dev / "dots", "rev-parse", "--verify", f"agent-lore/{prop['id']}")

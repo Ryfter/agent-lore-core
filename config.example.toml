@@ -35,12 +35,13 @@ lmstudio_url = "http://localhost:1234/v1"
 # Tier-3 proposals, analysis host. draft_model defaults to judge_model.
 # draft_model = "qwen/qwen3.8-27b"
 # proposals_per_week = 5
+# No route to the archive host (e.g. off the private network): send through a private drop-box git repo instead.
+# Use a new repository for this and nothing else.
+# Producer: archive_host = "inbox" and inbox_repo. Archive host: inbox_repo only (it runs `agent-lore inbox`).
+# inbox_repo = "git@github.com:owner/agent-lore-inbox.git"
 # Global instruction locations, by agent (a project's CLAUDE.md / AGENTS.md / GEMINI.md is found on its own).
 # "repo" is a folder under a dev root; a path ending in "/" is a folder of rule files.
 # [[rule_targets]]
 # agent = "claude_code"
 # repo = "dotfiles"
 # path = "claude/rules/"
-# No route to the archive host (e.g. off the private network): send through a private drop-box git repo instead.
-# Producer: archive_host = "inbox" and inbox_repo. Archive host: inbox_repo only (it runs `agent-lore inbox`).
-# inbox_repo = "git@github.com:owner/agent-lore-inbox.git"

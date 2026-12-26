@@ -5,7 +5,8 @@ A short tour of how agent-lore-core is put together and why.
 ## Principles
 
 - **Raw is truth; the database is derived.** The copied conversation files are updated when the source changes and
-  never pruned. `lore.duckdb` can be deleted and rebuilt from them at any time.
+  never pruned. `lore.duckdb` can be deleted and rebuilt by `ingest` at any time. `ingest` reads the file list in
+  `state/`; `agent-lore restore` rebuilds that list from `raw/` and `archive/` if it is lost.
 - **Deterministic first.** Parsing, filtering, counting, grouping and scheduling are code. A model is used only where
   code cannot decide (is this flag a real problem, which patterns are the same, what instruction would fix it), and
   every model answer is checked by code afterwards.

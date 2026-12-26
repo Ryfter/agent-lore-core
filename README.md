@@ -14,6 +14,9 @@ the problem got less common. Everything runs on your machines and local models.
 > **Status:** early, used daily by its author, MIT licensed. Setup is by hand today, and scheduling scripts exist for
 > macOS and Windows (Linux needs a cron line; see [Run it every week](#run-it-every-week)). Issues and pull requests are
 > welcome.
+>
+> **Early access.** Collecting, finding and reporting are what get used every day. [Recovering](#recovering) from a lost
+> or damaged data folder is the least tested part, so keep your own backup of it.
 
 ## Contents
 
@@ -125,7 +128,8 @@ hold secrets and other people's information, and model output may carry the prov
 Four ideas, in order of importance:
 
 1. **Raw is the truth; the database is derived.** The copied files are a mirror of what your agents wrote: they are
-   updated when a source file changes and never pruned. The database can be deleted and rebuilt from them at any time.
+   updated when a source file changes and never pruned. `lore.duckdb` can be deleted and rebuilt by `ingest` at any time (judge verdicts live in it
+   and would have to be judged again). See [Recovering](#recovering).
 2. **Code first, models only where code cannot decide.** Parsing, counting, grouping and scheduling are plain code. A
    model decides only "was this flag a real problem?", "are these two patterns the same?" and "what would fix it?", and
    every model answer is checked by code.
@@ -292,7 +296,8 @@ New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -PropertyType S
 
 **Several machines.** Set `archive_host = "user@host"` and `archive_host_dir` on each producer so `push` sends its
 archive over ssh. On the archive host run the full chain (it starts with `inbox` and `unpack`). With no direct route,
-set `inbox_repo` and `archive_host = "inbox"` to use the drop box.
+set `inbox_repo` and `archive_host = "inbox"` to use the drop box. Give it a new private repository used for nothing
+else: agent-lore commits to it, and clears its history once it is empty.
 
 ## Run it every night (optional)
 
@@ -323,6 +328,17 @@ must already be loaded otherwise; any other OpenAI-compatible server just has to
 `collect`, `ingest`, `index`, `diary --scheduled` and `index` again from cron. On a Windows host the nightly
 scripts wait for 24,000 MiB of free video memory before using a model; lower it
 with `-GpuFreeMiB` to suit your card. Name the nightly task `agent-lore nightly`, so the weekly run can wait for it.
+
+## Recovering
+
+`ingest` reads the list of files in `<data_dir>/state/`, so back up the whole data folder, not only `raw/`. If `state/`
+is lost, run `uv run agent-lore restore` and then `ingest`. `restore` lists everything under `raw/` again and brings back
+from `archive/` any file `raw/` no longer has; it changes nothing already on disk. When a week's archive would be
+rewritten without something it held (a file is gone, or changed other than by growing), the old versions are kept beside
+it in `<week>.tar.zst.kept-<time>`. Nothing reads those files by itself, so unpack one by hand if you need it, and
+nothing deletes them, so check their size now and then. Databases change in place, so they are the usual contents.
+Recovery is the least tested part of this project: keep your own backup of the data folder. Keep the same `machine` and
+`data_dir` in your config. `ingest` warns you when it finds files that are not listed.
 
 ## Using it day to day
 
@@ -387,7 +403,7 @@ The config is TOML. `config.example.toml` has every key with comments. The ones 
 | `exclude_cwds` | Back these sessions up but leave them out of analysis (case-insensitive globs on the working folder). |
 | `lmstudio_url` | Your OpenAI-compatible endpoint, default `http://localhost:1234/v1`. |
 | `archive_host`, `archive_host_dir` | Producers: where to push weekly archives over ssh. |
-| `inbox_repo` | A private git repository used as a drop box when there is no direct route. |
+| `inbox_repo` | A new private git repository, used for nothing else, as a drop box when there is no direct route. |
 | `judge_mode`, `judge_model`, `judge_urls` | Turn the judge on and choose the model and endpoints. |
 | `judge_confirm_at` | The probability above which a flag counts as a real problem. |
 | `judge_max_per_run`, `judge_max_minutes` | Ceilings on one judge run, so it cannot run forever. |
@@ -424,7 +440,7 @@ before enabling one. `eval-label`, and `eval-sweep` with hosted models, refuse t
 - **Nothing leaves your machines unless you configure it to**: a remote archive host, a drop-box repository or a hosted
   judge (including a model endpoint URL that points at another machine). There is no telemetry.
 - **Secrets are removed on the way into the database and before any judge sees text.** The patterns cover common API
-  keys and tokens, private key blocks and `.env`-style assignments. Pattern matching cannot catch every secret,
+  keys and tokens, private key blocks and `.env`-style assignments. Pattern matching cannot catch every secret (a password typed after a\n  colon mid-sentence is only recognised when it is eight characters or more and holds a digit),
   so treat the database and judge excerpts as sensitive too.
 - **Each collect also records your setup:** repository paths, branches and commit ids under your dev folders, OS and
   agent versions, and hashes (not contents) of rule, hook and settings files. It travels with the archives.
@@ -450,7 +466,8 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 - **Only agents it can read.** Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor and OpenCode today. Adding one means a
   source definition and a parser (see [docs/architecture.md](docs/architecture.md)).
 - **An ssh archive host must run Windows** (PowerShell). Other systems can use the drop box or run on one machine.
-- **The drop box holds unscrubbed archives** in its git history until the repository is wiped or deleted.
+- **The drop box holds unscrubbed archives** in its git history until the repository is wiped or deleted. History is
+  only cleared when the repository holds nothing but agent-lore's own commits.
 - **`merge` and `propose` use `lmstudio_url`,** not `judge_urls`.
 - **It trusts your own machines.** Do not point it at an archive host or drop box you do not control: archives are
   unpacked without size limits.

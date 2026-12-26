@@ -9,7 +9,7 @@ class ScrubResult:
     redactions: int
 
 # Bump when a pattern is added or changed: ingest then re-reads every file so stored text is re-scrubbed.
-VERSION = 4
+VERSION = 5
 
 # `export API_KEY=` and its kin, right after a written-out newline. The pattern that uses it closes the group.
 _AFTER_NEWLINE = r"""(?i)((?<=\\n)[ \t]*(?:export[ \t]+|set[ \t]+|\$env:)?[A-Z0-9_\-]{0,80}(?:KEY|TOKEN(?!IZ)|SECRET(?!AR)|PASSWORD|PASSWD|PASSPHRASE|PWD)[A-Z0-9_\-]{0,80}[ \t]*[=:][ \t]*"""
@@ -57,6 +57,8 @@ _PATTERNS = [
     # hold spaces. An unquoted one that runs into "(" or "[" is code, not a secret.
     re.compile(r"(?i)(" + _START + _NAME + r"""[ \t]*=[ \t]*\\{0,7}["'])(?!\[REDACTED\])[^"'\\\n]{8,}"""),
     re.compile(r"(?i)(" + _START + _NAME + r"""[ \t]*=[ \t]*)(?!\[REDACTED\])[^\s"'\\;,&()<>{}\[\]]{8,}+(?![(\[])"""),
+    # `name: value` mid-line, as people type it in a chat. Only a value holding a digit, so prose stays readable.
+    re.compile(r"(?i)(" + _START + _NAME + r"""[ \t]*:[ \t]+["']?)(?=[^\s"'\\;,&()<>{}\[\]]*\d)[^\s"'\\;,&()<>{}\[\]]{8,}+(?![(\[])"""),
 ]
 
 # `PWD` alone is the shell's working directory far more often than a password: keep it when it holds a path.

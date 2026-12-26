@@ -1,6 +1,6 @@
 """The drop box for a producer that can't reach the archive host directly (a machine off the private network).
 
-A private git repo is transit only (docs/architecture.md):
+A private git repo, used for nothing else, is transit only (docs/architecture.md):
 
 - `send` (producer, `archive_host = "inbox"`): each archive not yet sent goes into the repo as parts under GitHub's file-size limit,
   with a manifest holding the whole file's sha256. Then commit and push.
@@ -29,7 +29,11 @@ from agent_lore.push import _SCHEMA as _PUSHED, _SAFE, outgoing
 PART_BYTES = 45 * 1024 * 1024  # GitHub rejects files over 100 MB and warns over 50 MB
 WIPE_AFTER_COMMITS = 20
 BRANCH = "main"
-_IDENTITY = ["-c", "user.name=agent-lore", "-c", "user.email=agent-lore@localhost"]
+TRANSIT_README = "Transit only: agent-lore archives on their way to the archive host.\n"
+_EMAIL = "agent-lore@localhost"
+# Environment, not `-c`: a user's own GIT_AUTHOR_EMAIL would override `-c`, and the history check relies on it.
+_IDENTITY = {"GIT_AUTHOR_NAME": "agent-lore", "GIT_AUTHOR_EMAIL": _EMAIL,
+             "GIT_COMMITTER_NAME": "agent-lore", "GIT_COMMITTER_EMAIL": _EMAIL}
 
 _RECEIVED = """
 CREATE TABLE IF NOT EXISTS inbox_received (
@@ -68,8 +72,8 @@ class Repo:
         self.path = path
 
     def git(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-        return subprocess.run(["git", *_IDENTITY, "-c", "core.symlinks=false", "-C", str(self.path), *args],
-                              capture_output=True, text=True, check=check)
+        return subprocess.run(["git", "-c", "core.symlinks=false", "-C", str(self.path), *args],
+                              capture_output=True, text=True, check=check, env={**os.environ, **_IDENTITY})
 
     def sync(self) -> str | None:
         """Match the remote exactly; return its head, or None while the remote is empty."""
@@ -229,8 +233,17 @@ def receive(cfg: Config, repo: Repo | None = None) -> InboxResult:
 
 
 def _wipe_if_empty(repo: Repo) -> bool:
-    """Replace a long, empty history with one commit, so the repo stays small. Never loses a concurrent push."""
-    if repo.manifests():
+    """Replace a long, empty history with one commit, so the repo stays small. Never loses a concurrent push.
+
+    Only for a repo that is agent-lore's alone: any other file, or any commit by someone else, and it is left be.
+    """
+    if repo.manifests() or set(repo.git("ls-files").stdout.splitlines()) - {"README.md"}:
+        return False
+    # Line by line, both names: an empty email, or a commit someone amended, must count as someone else's.
+    if set(repo.git("log", "--format=%ae|%ce").stdout.splitlines()) - {f"{_EMAIL}|{_EMAIL}"}:
+        return False
+    readme = repo.path / "README.md"
+    if readme.exists() and readme.read_text(encoding="utf-8", errors="replace") != TRANSIT_README:
         return False
     count = int(repo.git("rev-list", "--count", "HEAD").stdout.strip() or 0)
     if count < WIPE_AFTER_COMMITS:
@@ -238,8 +251,7 @@ def _wipe_if_empty(repo: Repo) -> bool:
     seen = repo.git("rev-parse", "HEAD").stdout.strip()
     repo.git("checkout", "-q", "--orphan", "fresh")
     repo.git("rm", "-rq", "--cached", "--ignore-unmatch", ".")
-    (repo.path / "README.md").write_text("Transit only: agent-lore archives on their way to the archive host.\n",
-                                         encoding="utf-8")
+    readme.write_text(TRANSIT_README, encoding="utf-8")
     repo.git("add", "README.md")
     repo.git("commit", "-q", "-m", "inbox: history cleared (empty)")
     pushed = repo.git("push", "-q", f"--force-with-lease={BRANCH}:{seen}", "origin", f"HEAD:{BRANCH}", check=False)

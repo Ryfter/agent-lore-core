@@ -1,6 +1,8 @@
 from __future__ import annotations
 import hashlib
 import json
+import os
+import warnings
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -8,7 +10,7 @@ from pathlib import Path
 
 import duckdb
 
-from agent_lore.collect import state_db
+from agent_lore.collect import is_temp, state_db
 from agent_lore.config import Config
 from agent_lore.db import connect
 from agent_lore.scrub import VERSION as SCRUB_VERSION, scrub_json
@@ -169,18 +171,34 @@ def _exclude(con: duckdb.DuckDBPyConnection, item: _Item, cwd: str | None, diges
 def _exclude_sig(patterns: tuple[str, ...]) -> str:
     return hashlib.sha256("\n".join(sorted(patterns)).encode()).hexdigest()
 
+def _cut_short(con: duckdb.DuckDBPyConnection, raw: str, results: list[tuple[str, ParseResult]]) -> set[str]:
+    """Sessions whose new parse is only the beginning of what is stored: an older copy of the file came back
+    (restored from an archive, say). The stored session is the only full one, so it stays."""
+    keep = set()
+    for sid, result in results:
+        stored = con.execute("SELECT t.role, t.ts FROM turns t JOIN sessions s ON s.sid = t.sid "
+                             "WHERE t.sid = ? AND s.raw_path = ? ORDER BY t.seq", [sid, raw]).fetchall()
+        new = [(t.role, t.ts) for t in sorted(result.turns, key=lambda t: t.seq)]
+        if len(new) < len(stored) and stored[:len(new)] == new:
+            keep.add(sid)
+    return keep
+
 def _write(
     con: duckdb.DuckDBPyConnection, cfg: Config, item: _Item, results: list[tuple[str, ParseResult]],
-    digest: str, version: int, cwd: str | None, sig: str | None,
+    digest: str, version: int, cwd: str | None, sig: str | None, keep: set[str],
 ) -> tuple[int, int]:
     """Replace the file's sessions with `results` (sid, parse) in one transaction."""
     raw = str(item.path)
     now = datetime.now(timezone.utc)
     con.execute("BEGIN TRANSACTION")
     try:
-        _drop_raw(con, raw)
+        for (sid,) in con.execute("SELECT sid FROM sessions WHERE raw_path = ?", [raw]).fetchall():
+            if sid not in keep:
+                _delete_sid(con, sid)
         n_turns = n_calls = 0
         for sid, result in results:
+            if sid in keep:
+                continue
             _delete_sid(con, sid)
             turns, calls = _insert(con, cfg, item, sid, result, raw)
             n_turns += turns
@@ -191,7 +209,8 @@ def _write(
             INSERT INTO files (raw_path, machine, agent, sha256, parser_version, ingested_at, cwd, excluded, exclude_sig, scrub_version)
             VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, ?, ?)
             """,
-            [raw, item.machine, item.agent, digest, version, now, cwd, sig, SCRUB_VERSION],
+            # No scrub version while old turns are kept: they are scrubbed in place, and every run says so again.
+            [raw, item.machine, item.agent, digest, version, now, cwd, sig, None if keep else SCRUB_VERSION],
         )
         con.execute("COMMIT")
     except Exception:
@@ -322,6 +341,30 @@ def _load_context(con: duckdb.DuckDBPyConnection, cfg: Config) -> tuple[int, int
             errors += 1
     return loaded, errors
 
+_SIDECARS = ("-wal", "-shm", "-journal", ".DS_Store")  # SQLite readers make these beside a raw database
+
+
+def _place(cfg: Config, raw: str) -> str:
+    """The path below raw/, so a moved data folder still counts as the same file."""
+    parts = Path(raw).parts
+    return "/".join(parts[parts.index("raw") + 1:]) if "raw" in parts else raw
+
+
+def _incomplete(cfg: Config, con: duckdb.DuckDBPyConnection) -> tuple[int, dict[str, str]]:
+    """(raw files the ledger should list and does not, sid -> place of loaded sessions that cannot be read again)."""
+    scon = duckdb.connect(str(state_db(cfg)), read_only=True)
+    try:
+        listed = {os.path.normcase(row[0]) for row in scon.execute("SELECT raw_path FROM collected").fetchall()}
+    finally:
+        scon.close()
+    missing = sum(1 for path in (cfg.data_dir / "raw").rglob("*")
+                  if path.is_file() and not path.is_symlink() and not path.name.endswith(_SIDECARS)
+                  and not is_temp(path.name) and os.path.normcase(str(path)) not in listed)
+    owned = {sid: _place(cfg, raw) for sid, raw in con.execute("SELECT sid, raw_path FROM sessions").fetchall()
+             if os.path.normcase(raw) not in listed or not Path(raw).is_file()}
+    return missing, owned
+
+
 def ingest(cfg: Config) -> dict[str, int]:
     counts = {key: 0 for key in _KEYS}
     items, missing = _items(cfg)
@@ -329,6 +372,11 @@ def ingest(cfg: Config) -> dict[str, int]:
     sig = _exclude_sig(cfg.exclude_cwds)
     con = connect(cfg)
     try:
+        unlisted, owned = _incomplete(cfg, con)
+        if unlisted:
+            warnings.warn(f"the ledger in state/ is missing {unlisted} files: run `agent-lore restore`. "
+                          "Nothing is pruned or replaced until then")
+            counts["errors"] += 1
         for item in items:
             version = PARSER_VERSION[item.agent]
             raw = str(item.path)
@@ -374,9 +422,14 @@ def ingest(cfg: Config) -> dict[str, int]:
             except Exception:
                 counts["errors"] += 1
                 continue
+            here = _place(cfg, raw)  # never take over a session whose own file cannot be read again
+            results = [(f"{sid}#{item.path.stem}" if owned.get(sid, here) != here else sid, r) for sid, r in results]
             counts["bad_lines"] += sum(r.bad_lines for _, r in results)
             try:
-                n_turns, n_calls = _write(con, cfg, item, results, digest, version, file_cwd, file_sig)
+                keep = _cut_short(con, raw, results)
+                if keep:
+                    warnings.warn(f"{raw} now holds less than the database for {sorted(keep)}; the stored turns are kept")
+                n_turns, n_calls = _write(con, cfg, item, results, digest, version, file_cwd, file_sig, keep)
             except Exception:
                 counts["errors"] += 1
                 continue
@@ -384,7 +437,8 @@ def ingest(cfg: Config) -> dict[str, int]:
             counts["sessions"] += len(results)
             counts["turns"] += n_turns
             counts["tool_calls"] += n_calls
-        counts["pruned"] = _prune(con, {str(item.path) for item in items})
+        if not unlisted:  # a file may look superseded only because its replacement is not listed yet
+            counts["pruned"] = _prune(con, {str(item.path) for item in items})
         _rescrub_stored(con)
         counts["context_snapshots"], ctx_errors = _load_context(con, cfg)
         counts["errors"] += ctx_errors

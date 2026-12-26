@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 import zstandard
 
-from agent_lore.collect import open_state
+from agent_lore.collect import is_temp, open_state
 from agent_lore.config import Config
 
 _SCHEMA = """
@@ -50,7 +50,24 @@ def _member_parts(name: str) -> tuple[str, ...] | None:
         return None
     return parts
 
-def _write(fh, dest: Path) -> str:
+def _starts_with(long: Path, short: Path) -> bool:
+    with long.open("rb") as a, short.open("rb") as b:
+        for chunk in iter(lambda: b.read(1024 * 1024), b""):
+            if a.read(len(chunk)) != chunk:
+                return False
+    return True
+
+def _older_copy(tmp: Path, dest: Path, mtime: float) -> bool:
+    """Whatever the dates say, never cut a file short with its own beginning; and on a tie keep the longer one.
+    A -wal/-shm is left to the dates: emptying one is how it is meant to change."""
+    if dest.name.endswith(("-wal", "-shm")) or not dest.is_file() or tmp.stat().st_size >= dest.stat().st_size:
+        return False
+    if abs(dest.stat().st_mtime - mtime) <= 0.00001:
+        return True
+    return dest.suffix == ".jsonl" and _starts_with(dest, tmp)
+
+def _write(fh, dest: Path, mtime: float) -> str | None:
+    """Put a member at `dest` and return its sha256, or None when `dest` holds more and was left alone."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".unpack-tmp")
     digest = hashlib.sha256()
@@ -59,13 +76,17 @@ def _write(fh, dest: Path) -> str:
             for chunk in iter(lambda: fh.read(1024 * 1024), b""):
                 digest.update(chunk)
                 out.write(chunk)
+        if _older_copy(tmp, dest, mtime):
+            tmp.unlink()
+            return None
         os.replace(tmp, dest)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
     return digest.hexdigest()
 
-def _unpack_one(con, cfg: Config, machine: str, archive: Path, week: str, result: UnpackResult) -> tuple[int, int]:
+def _unpack_one(con, cfg: Config, machine: str, archive: Path, week: str, result: UnpackResult,
+                missing_only: bool = False) -> tuple[int, int]:
     files = errors = 0
     with archive.open("rb") as raw:
         reader = zstandard.ZstdDecompressor().stream_reader(raw)
@@ -79,19 +100,27 @@ def _unpack_one(con, cfg: Config, machine: str, archive: Path, week: str, result
                     errors += 1
                     continue
                 agent, rel = parts[0], "/".join(parts[1:])
+                if is_temp(parts[-1]):
+                    continue
                 row = con.execute(
                     "SELECT iso_week FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?",
                     [machine, agent, rel],
                 ).fetchone()
-                if row is not None and row[0] is not None and row[0] > week:
+                dest = cfg.data_dir / "raw" / machine / Path(*parts)
+                if missing_only and dest.exists():
+                    continue
+                newer = dest.is_file() and dest.stat().st_mtime - member.mtime > 0.00001
+                if newer or (row is not None and row[0] is not None and row[0] > week):
                     result.older += 1
                     continue
-                dest = cfg.data_dir / "raw" / machine / Path(*parts)
                 try:
                     fh = tar.extractfile(member)
                     if fh is None:
                         continue
-                    digest = _write(fh, dest)
+                    digest = _write(fh, dest, member.mtime)
+                    if digest is None:
+                        result.older += 1
+                        continue
                     os.utime(dest, (member.mtime, member.mtime))
                 except OSError as exc:
                     result.errors.append(f"{archive.name}: {member.name}: {exc}")

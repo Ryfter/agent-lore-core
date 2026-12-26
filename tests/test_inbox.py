@@ -155,3 +155,46 @@ def test_a_checkout_made_before_links_were_disabled_is_not_followed(tmp_path, re
     except subprocess.CalledProcessError:
         return  # refused
     assert not (old / "out").is_symlink()
+
+
+def _commit_as_someone_else(tmp_path, remote, name):
+    mine = tmp_path / "mine"
+    subprocess.run(["git", "clone", "-q", remote, str(mine)], check=True)
+    (mine / name).write_text("my own notes\n")
+    for args in (["add", name], ["commit", "-qm", "mine"], ["push", "-q", "origin", "HEAD:main"]):
+        subprocess.run(["git", "-C", str(mine), *args], check=True)
+
+
+@pytest.mark.parametrize("name", ["notes.md", "README.md"])
+def test_a_repo_with_someone_elses_work_is_never_rewritten(tmp_path, remote, monkeypatch, name):
+    monkeypatch.setattr(inbox, "WIPE_AFTER_COMMITS", 2)
+    _commit_as_someone_else(tmp_path, remote, name)
+    producer, host = _producer(tmp_path, remote), _host(tmp_path, remote)
+    for week in ("2026-W42", "2026-W43"):
+        _archive(producer, week, week.encode())
+        send(producer)
+        assert not receive(host).wiped
+    log = subprocess.run(["git", "--git-dir", remote, "log", "--format=%s", "main"], capture_output=True, text=True)
+    assert "mine" in log.stdout.split()
+
+
+def _squash_after(tmp_path, remote, monkeypatch, *commit_env):
+    monkeypatch.setattr(inbox, "WIPE_AFTER_COMMITS", 2)
+    mine = tmp_path / "mine"
+    subprocess.run(["git", "clone", "-q", remote, str(mine)], check=True)
+    env = {**os.environ, **dict(commit_env)}
+    for i in range(3):
+        (mine / "README.md").write_text(f"my project {i}\n")
+        for args in (["add", "README.md"], ["commit", "-qm", f"mine {i}"]):
+            subprocess.run(["git", "-C", str(mine), *args], check=True, env=env)
+    subprocess.run(["git", "-C", str(mine), "push", "-q", "origin", "HEAD:main"], check=True)
+    return receive(_host(tmp_path, remote)).wiped
+
+
+@pytest.mark.parametrize("env", [
+    [("GIT_AUTHOR_EMAIL", ""), ("GIT_COMMITTER_EMAIL", "")],          # no email at all
+    [("GIT_AUTHOR_EMAIL", "agent-lore@localhost")],                   # someone amended an agent-lore commit
+    [("GIT_AUTHOR_EMAIL", "agent-lore@localhost"), ("GIT_COMMITTER_EMAIL", "agent-lore@localhost")],  # our names, their file
+])
+def test_a_history_that_is_not_clearly_ours_is_kept(tmp_path, remote, monkeypatch, env):
+    assert not _squash_after(tmp_path, remote, monkeypatch, *env)

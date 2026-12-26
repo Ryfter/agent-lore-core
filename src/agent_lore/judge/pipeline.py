@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS incidents (
 )
 """
 _COLUMNS = "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS confirmed BOOLEAN"
+# True once `window_sha` is checked against the flag's current excerpt. Older verdicts are adopted as current.
+_TRACKED = "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS tracked BOOLEAN"
 
 # Errors that mean "this endpoint is unavailable", as opposed to "this model gave a bad answer".
 _DOWN = ("ConnectError", "ConnectTimeout", "ReadTimeout", "RemoteProtocolError", "http 5", "http 401", "http 403",
@@ -96,6 +98,7 @@ MAX_TRIES = 3
 def ensure_schema(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(_SCHEMA)
     con.execute(_COLUMNS)
+    con.execute(_TRACKED)
     con.execute(_FAILURES)
 
 
@@ -137,8 +140,8 @@ def _store(con, flag_id: str, judge: str, sha: str, answers: dict, endpoint: str
            confirmed: bool | None) -> None:
     con.execute(
         """INSERT OR REPLACE INTO incidents (flag_id, judge, prompt_version, window_sha, confirmed_p, category, cost,
-                                             root_cause, endpoint, latency_s, judged_at, confirmed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                             root_cause, endpoint, latency_s, judged_at, confirmed, tracked)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)""",
         [flag_id, judge, PROMPT_VERSION, sha, answers.get("real_problem"), answers.get("category"),
          answers.get("cost"), answers.get("root_cause"), endpoint, latency, datetime.now(timezone.utc), confirmed],
     )
@@ -206,12 +209,43 @@ def run(cfg: Config, limit: int | None = None, make=make_judge, make_mixed=make_
         return result
 
 
+def _window_sha(con, sid: str, turn_from: int, turn_to: int) -> tuple[str, str]:
+    window = build_window(con, sid, turn_from, turn_to)
+    return window, hashlib.sha256(window.encode("utf-8")).hexdigest()
+
+
+def _drop_stale(con: duckdb.DuckDBPyConnection, name: str) -> None:
+    """Forget verdicts, and past failures, for flags whose excerpt is no longer the one the judge read. Done before
+    the run limit, so a verdict waiting to be judged again never counts in patterns or reports."""
+    rows = con.execute(
+        """SELECT i.flag_id, f.sid, f.turn_from, f.turn_to, i.window_sha, i.tracked
+           FROM incidents i JOIN flags f USING (flag_id)
+           WHERE i.judge = ? AND i.prompt_version = ?""",
+        [name, PROMPT_VERSION]).fetchall()
+    con.execute("BEGIN TRANSACTION")
+    for flag_id, sid, turn_from, turn_to, stored, tracked in rows:
+        _, sha = _window_sha(con, sid, turn_from, turn_to)
+        if not tracked:
+            con.execute("UPDATE incidents SET window_sha = ?, tracked = TRUE "
+                        "WHERE flag_id = ? AND judge = ? AND prompt_version = ?", [sha, flag_id, name, PROMPT_VERSION])
+        elif sha != stored:
+            for table in ("incidents", "judge_failures"):
+                con.execute(f"DELETE FROM {table} WHERE flag_id = ? AND judge = ? AND prompt_version = ?",
+                            [flag_id, name, PROMPT_VERSION])
+    con.execute("COMMIT")
+
+
 def _run(cfg: Config, result: JudgeRun, limit: int | None, make, make_mixed, recover) -> JudgeRun:
     name = cfg.judge_name
     limit = cfg.judge_max_per_run if limit is None else limit
     con = connect(cfg)
     try:
         ensure_schema(con)
+        if cfg.judge_kind == "local":  # the cutoff may have changed since these were stored
+            con.execute("UPDATE incidents SET confirmed = confirmed_p >= ? "
+                        "WHERE judge = ? AND prompt_version = ? AND confirmed_p IS NOT NULL",
+                        [cfg.judge_confirm_at, name, PROMPT_VERSION])
+        _drop_stale(con, name)
         todo = con.execute(
             """SELECT f.flag_id, f.sid, f.turn_from, f.turn_to FROM flags f
                WHERE NOT EXISTS (SELECT 1 FROM incidents i WHERE i.flag_id = f.flag_id
@@ -234,8 +268,7 @@ def _run(cfg: Config, result: JudgeRun, limit: int | None, make, make_mixed, rec
             if index >= limit or not judges or (budget_s and time.monotonic() - t0 >= budget_s):
                 result.deferred = len(todo) - index
                 break
-            window = build_window(con, sid, turn_from, turn_to)
-            sha = hashlib.sha256(window.encode("utf-8")).hexdigest()
+            window, sha = _window_sha(con, sid, turn_from, turn_to)
             hit = con.execute(
                 """SELECT confirmed_p, category, cost, root_cause, confirmed FROM incidents
                    WHERE window_sha = ? AND judge = ? AND prompt_version = ? LIMIT 1""",

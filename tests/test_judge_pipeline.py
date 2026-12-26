@@ -284,3 +284,37 @@ def test_a_flag_that_keeps_failing_is_set_aside_after_three_runs(tmp_path):
     con = connect(cfg)
     assert pipeline.set_aside(con, cfg.judge_name) == 1
     assert [r[0] for r in _incidents(cfg)] == ["f0"]
+
+
+def _text(cfg, sql):
+    con = connect(cfg)
+    try:
+        con.execute(sql)
+    finally:
+        con.close()
+
+
+def test_a_changed_excerpt_is_judged_again_and_older_verdicts_are_adopted_first(tmp_path):
+    cfg = _cfg(tmp_path, judge_model="m", judge_urls=("http://a",))
+    _seed(cfg, n=2)
+    made = []
+    pipeline.run(cfg, make=_make({"http://a": [_ok(0.9), _ok(0.9)]}, made))
+    # a verdict from before excerpts were tracked: taken as current, not judged again
+    _text(cfg, "UPDATE incidents SET tracked = NULL, window_sha = 'old'")
+    assert pipeline.run(cfg, make=_make({"http://a": []}, made)).judged == 0
+    _text(cfg, "UPDATE turns SET text = text || ' (that failure was on purpose)'")
+    again = pipeline.run(cfg, make=_make({"http://a": [_ok(0.1), _ok(0.1)]}, made))
+    assert again.judged == 2
+    assert [row for row in _incidents(cfg) if 0.9 in row] == []
+
+
+def test_a_new_cutoff_applies_to_stored_verdicts(tmp_path):
+    cfg = _cfg(tmp_path, judge_model="m", judge_urls=("http://a",), judge_confirm_at=0.5)
+    _seed(cfg, n=1)
+    pipeline.run(cfg, make=_make({"http://a": [_ok(0.6)]}, []))
+    pipeline.run(_cfg(tmp_path, judge_model="m", judge_urls=("http://a",), judge_confirm_at=0.9), make=_make({"http://a": []}, []))
+    con = connect(cfg)
+    try:
+        assert con.execute("SELECT confirmed FROM incidents").fetchall() == [(False,)]
+    finally:
+        con.close()

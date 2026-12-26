@@ -1,5 +1,7 @@
 from __future__ import annotations
+import hashlib
 import os
+import shutil
 import tarfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -7,7 +9,7 @@ from pathlib import Path
 import zstandard
 
 from agent_lore.config import Config
-from agent_lore.collect import open_state
+from agent_lore.collect import is_temp, open_state
 
 def current_week() -> str:
     iso = datetime.now(timezone.utc).isocalendar()
@@ -28,6 +30,79 @@ def _ensure_ledger(con, cfg: Config) -> None:
                     [cfg.machine, path.name.removesuffix(".tar.zst"), written])
 
 
+_DATABASES = (".db", ".vscdb")
+
+
+def _read(path: Path):
+    """(tar, member) for every file in a .tar.zst, streamed."""
+    with path.open("rb") as raw, tarfile.open(
+            fileobj=zstandard.ZstdDecompressor().stream_reader(raw), mode="r|") as tar:
+        for member in tar:
+            if member.isfile():
+                yield tar, member
+
+
+def _hashes(fh, sizes: tuple[int, ...]) -> dict[int, str]:
+    """sha256 of the first n bytes of `fh`, for each n in `sizes`."""
+    digest, done, out = hashlib.sha256(), 0, {}
+    for size in sorted(set(sizes)):
+        while done < size:
+            chunk = fh.read(min(1024 * 1024, size - done))
+            if not chunk:
+                break
+            digest.update(chunk)
+            done += len(chunk)
+        out[size] = digest.hexdigest()
+    return out
+
+
+def _family(name: str) -> str:
+    """A database and its -wal are one thing."""
+    base = name.removesuffix("-wal")
+    return base if base.endswith(_DATABASES) else name
+
+
+def _superseded(old: Path, new: Path) -> set[str]:
+    """Members of `old` whose content `new` does not hold. A transcript that only grew is held; a database or
+    any other file that changed is not. Raises when `old` cannot be read."""
+    was = {m.name: (m.size, _hashes(t.extractfile(m), (m.size,))[m.size]) for t, m in _read(old)
+           if not (is_temp(m.name.rsplit("/", 1)[-1]) or m.name.startswith("_context/") or m.name.endswith("-shm"))}
+    held = set()
+    for tar, m in _read(new):
+        if m.name not in was:
+            continue
+        size, sha = was[m.name]
+        appended = m.name.endswith(".jsonl") and m.size > size
+        if (m.size == size or appended) and _hashes(tar.extractfile(m), (size,))[size] == sha:
+            held.add(m.name)
+    lost = {_family(name) for name, (size, _) in was.items() if name not in held and size}
+    return {name for name in was if _family(name) in lost}
+
+
+def _keep_superseded(old: Path, new: Path) -> None:
+    """Before `new` replaces `old`, save what only `old` holds beside it, where nothing reads it by itself."""
+    stamp = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}"
+    kept = old.with_name(f"{old.name}.kept-{stamp}")
+    try:
+        names = _superseded(old, new)
+    except (OSError, tarfile.TarError, zstandard.ZstdError):
+        shutil.copy2(old, kept)  # unreadable: keep all of it
+        return
+    if not names:
+        return
+    tmp = kept.with_name(kept.name + ".tmp")
+    try:
+        with tmp.open("wb") as fh:
+            with zstandard.ZstdCompressor(level=10, threads=-1).stream_writer(fh, closefd=False) as zw:
+                with tarfile.open(fileobj=zw, mode="w|") as out:
+                    for tar, member in _read(old):
+                        if member.name in names:
+                            out.addfile(member, tar.extractfile(member))
+        os.replace(tmp, kept)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def archive_week(cfg: Config, iso_week: str | None = None) -> Path | None:
     week = iso_week or current_week()
     con = open_state(cfg)
@@ -46,6 +121,7 @@ def archive_week(cfg: Config, iso_week: str | None = None) -> Path | None:
         ).fetchall()
     finally:
         con.close()
+    rows = [row for row in rows if not is_temp(row[1])]
     if not rows:
         return None
     out = cfg.data_dir / "archive" / cfg.machine / f"{week}.tar.zst"
@@ -59,6 +135,8 @@ def archive_week(cfg: Config, iso_week: str | None = None) -> Path | None:
                     for agent, rel_path, raw_path, _ in rows:
                         here = cfg.data_dir / "raw" / cfg.machine / agent / rel_path  # survives a moved data folder
                         tar.add(here if here.is_file() else raw_path, arcname=f"{agent}/{rel_path}")
+        if out.is_file():
+            _keep_superseded(out, tmp)  # it may be the only copy
         os.replace(tmp, out)
         con = open_state(cfg)
         try:

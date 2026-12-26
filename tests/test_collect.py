@@ -67,7 +67,7 @@ def test_snapshot_drops_credential_tables_and_secret_bytes(tmp_path):
     raw = _raw(tmp_path)
     assert _tables(raw) == {"message"}
     assert SECRET.encode() not in raw.read_bytes()
-    assert not list(raw.parent.glob("*.tmp*")) and not list(raw.parent.glob("*-wal"))
+    assert not list(raw.parent.glob("*.tmp*")) and all(not f.stat().st_size for f in raw.parent.glob("*-wal"))
     con = sqlite3.connect(raw)
     assert con.execute("SELECT body FROM message").fetchone() == ("hello there",)
     con.close()

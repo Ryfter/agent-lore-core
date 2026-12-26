@@ -178,8 +178,11 @@ def accept(cfg: Config, pid: str, push: bool = False, now: datetime | None = Non
     base = _base(repo)
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "wt"
-        _git(repo, "worktree", "add", "-q", "-b", branch, str(tree), base)
+        if subprocess.run(["git", "-C", str(repo), "rev-parse", "-q", "--verify", f"refs/heads/{branch}"],
+                          capture_output=True).returncode == 0:
+            raise SystemExit(f"branch {branch} already exists in {repo}: delete or rename it, then accept again")
         try:
+            _git(repo, "worktree", "add", "-q", "--detach", str(tree), base)
             target = _inside(tree, p["target"]["path"])
             current = target.read_text(encoding="utf-8") if target.is_file() else None
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -191,15 +194,24 @@ def accept(cfg: Config, pid: str, push: bool = False, now: datetime | None = Non
             _git(tree, "add", "--", p["target"]["path"])
             _git(tree, "commit", "-q", "-m", message)
             commit = _git(tree, "rev-parse", "--short", "HEAD")
+            _git(tree, "branch", branch, "HEAD")  # fails, changing nothing, if someone made it meanwhile
         finally:
-            _git(repo, "worktree", "remove", "--force", str(tree))
+            if tree.exists():  # only the worktree made here; a repo-wide prune could drop someone else's
+                _git(repo, "worktree", "remove", "--force", str(tree))
+    push_error = ""
     if push:
-        _git(repo, "push", "-q", "-u", "origin", branch)
-    p.update(status="accepted", branch=branch, commit=commit, base=base, pushed=push,
+        try:
+            _git(repo, "push", "-q", "-u", "origin", branch)
+        except (subprocess.CalledProcessError, SystemExit, RuntimeError) as exc:
+            push_error = f"{getattr(exc, 'stderr', None) or exc}".strip()[:200]
+    p.update(status="accepted", branch=branch, commit=commit, base=base, pushed=push and not push_error,
              decided_at=(now or datetime.now(timezone.utc)).isoformat())
     save(cfg, p)
     _send(cfg, p)
-    return {"id": p["id"], "repo": str(repo), "branch": branch, "commit": commit, "base": base, "pushed": push}
+    done = {"id": p["id"], "repo": str(repo), "branch": branch, "commit": commit, "base": base, "pushed": p["pushed"]}
+    if push_error:
+        done["next"] = f"the branch is committed but the push failed ({push_error}); push it with git"
+    return done
 
 
 def decide(cfg: Config, pid: str, status: str, reason: str = "", now: datetime | None = None) -> dict:

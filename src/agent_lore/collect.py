@@ -1,6 +1,7 @@
 from __future__ import annotations
 import hashlib
 import os
+import re
 import shutil
 import sqlite3
 from dataclasses import dataclass, field
@@ -36,26 +37,35 @@ CREATE TABLE IF NOT EXISTS collected (
 )
 """
 
-def _blank_sidecars(con, machine: str, agent: str, rel: str, dest: Path, when: datetime, week: str) -> None:
-    """A snapshot is complete by itself. A -wal/-shm copied by an earlier version would be replayed over it,
-    so empty it; the empty file is archived too and replaces the archive host's copy."""
+def _blank_sidecars(con, machine: str, agent: str, rel: str, dest: Path, when: datetime, week: str,
+                    source: Path | None = None, travel: bool = False) -> None:
+    """A database collected without a -wal gets an explicit empty one, so that an older -wal (left here, on the
+    archive host, or in an old archive) is never replayed over it. `source` is given for a plain copy, whose own
+    side files are collected as files of their own. `travel`: the database was just written, so the empty file
+    goes into the same week's archive. Call only when `dest` is a good copy."""
+    if not dest.is_file():
+        return
+    empty = hashlib.sha256(b"").hexdigest()
     for suffix in ("-wal", "-shm"):
+        if source is not None and source.with_name(source.name + suffix).exists():
+            continue
         side = dest.with_name(dest.name + suffix)
-        if not side.is_symlink() and not side.is_file():
+        present = side.is_symlink() or side.is_file()
+        if not present and suffix == "-shm":
+            continue  # SQLite rebuilds it; only the -wal holds data
+        key = [machine, agent, rel + suffix]
+        row = con.execute("SELECT sha256 FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?", key).fetchone()
+        blank = not side.is_symlink() and side.is_file() and not side.stat().st_size
+        if blank and row is not None and row[0] == empty and not travel:
             continue
         if side.is_symlink():
             side.unlink()  # never truncate through a link
-        side.write_bytes(b"")
-        empty = hashlib.sha256(b"").hexdigest()
-        key = [machine, agent, rel + suffix]
-        row = con.execute("SELECT sha256 FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?", key).fetchone()
-        if row is not None and row[0] == empty:
-            continue
-        first = when if row is None else None
+        if not blank:
+            side.write_bytes(b"")
         if row is None:
             con.execute("INSERT INTO collected (machine, agent, rel_path, size, mtime_ns, sha256, raw_path, first_seen, "
                         "last_copied, iso_week) VALUES (?, ?, ?, 0, 0, ?, ?, ?, ?, ?)",
-                        [*key, empty, str(side), first, when, week])
+                        [*key, empty, str(side), when, when, week])
         else:
             con.execute("UPDATE collected SET size = 0, mtime_ns = 0, sha256 = ?, last_copied = ?, iso_week = ? "
                         "WHERE machine = ? AND agent = ? AND rel_path = ?", [empty, when, week, *key])
@@ -97,6 +107,10 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+def is_temp(name: str) -> bool:
+    """A half-written copy. A `.snapshot.tmp` can still hold the sign-in tables that collect drops."""
+    return name.endswith((".copy-tmp", ".unpack-tmp")) or re.search(r"\.snapshot\.tmp(-journal|-wal|-shm)?$", name) is not None
 
 def _wal(path: Path) -> Path:
     return path.with_name(path.name + "-wal")
@@ -242,7 +256,12 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
                     stale = bool(src.drop_tables) and con.execute(
                         "SELECT 1 FROM sanitized WHERE machine = ? AND agent = ? AND rel_path = ? AND version = ?",
                         [cfg.machine, src.agent, rel_s, _SANITIZER]).fetchone() is None
-                    if row is not None and not stale and int(row[0]) == size and int(row[1]) == mtime_ns:
+                    here = cfg.data_dir / "raw" / cfg.machine / src.agent / rel
+                    database = path.name.endswith((".db", ".vscdb"))
+                    plain = None if src.snapshot else path
+                    if row is not None and not stale and here.exists() and int(row[0]) == size and int(row[1]) == mtime_ns:
+                        if database:
+                            _blank_sidecars(con, cfg.machine, src.agent, rel_s, here, datetime.now(timezone.utc), week, plain)
                         result.unchanged += 1
                         continue
                     dest = cfg.data_dir / "raw" / cfg.machine / src.agent / rel
@@ -251,8 +270,9 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
                         continue  # not a chat database this version understands; keep whatever was copied before
                     if src.snapshot:
                         digest = _collect_snapshot(path, dest, src.drop_tables, row[2] if row and not stale else None)
+                        _blank_sidecars(con, cfg.machine, src.agent, rel_s, dest, datetime.now(timezone.utc), week,
+                                        travel=digest is not None)
                         if src.drop_tables:
-                            _blank_sidecars(con, cfg.machine, src.agent, rel_s, dest, datetime.now(timezone.utc), week)
                             con.execute("INSERT OR REPLACE INTO sanitized VALUES (?, ?, ?, ?)",  # only once both are done
                                         [cfg.machine, src.agent, rel_s, _SANITIZER])
                         if digest is None:  # same content: just refresh the signature so the cheap check skips next time
@@ -265,8 +285,8 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
                     else:
                         digest = _copy(path, dest)
                     copied_at = datetime.now(timezone.utc)
-                    if src.snapshot:
-                        _blank_sidecars(con, cfg.machine, src.agent, rel_s, dest, copied_at, week)
+                    if database and not src.snapshot:  # only now: a failed copy must leave the last good one whole
+                        _blank_sidecars(con, cfg.machine, src.agent, rel_s, dest, copied_at, week, path, travel=True)
                     if row is None:
                         con.execute(
                             """
