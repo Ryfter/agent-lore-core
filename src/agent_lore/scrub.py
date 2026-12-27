@@ -9,7 +9,7 @@ class ScrubResult:
     redactions: int
 
 # Bump when a pattern is added or changed: ingest then re-reads every file so stored text is re-scrubbed.
-VERSION = 5
+VERSION = 6
 
 # `export API_KEY=` and its kin, right after a written-out newline. The pattern that uses it closes the group.
 _AFTER_NEWLINE = r"""(?i)((?<=\\n)[ \t]*(?:export[ \t]+|set[ \t]+|\$env:)?[A-Z0-9_\-]{0,80}(?:KEY|TOKEN(?!IZ)|SECRET(?!AR)|PASSWORD|PASSWD|PASSPHRASE|PWD)[A-Z0-9_\-]{0,80}[ \t]*[=:][ \t]*"""
@@ -27,7 +27,11 @@ _PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?:(?!-----BEGIN ).)*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----", re.S),
     re.compile(r"[sr]k_live_[A-Za-z0-9]{16,}"),
     re.compile(r"xai-[A-Za-z0-9]{20,}"),
-    re.compile(r"(?i)(authorization\s*[:=]\s*(?:basic|token)\s+)[A-Za-z0-9+/=]{12,}"),
+    # As a header, or as a JSON field (also inside an escaped string).
+    re.compile(r"""(?i)(authorization\\{0,7}["']?\s*[:=]\s*\\{0,7}["']?(?:basic|token)\s+)[A-Za-z0-9+/=]{12,}"""),
+    # A session cookie: the names are fixed by web frameworks, not by our secret words.
+    re.compile(r"(?i)(\b(?:set-)?cookie\s*:[^\n\"']{0,300}?\b[\w.\-]{0,40}?(?:sess(?:ion)?(?:[_\-]?id)?|sid|auth|token)=)"
+               r"(?!\[REDACTED\])[^;\s\"'\\]{8,}"),
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"),
     re.compile(r"sk-or-v1-[A-Za-z0-9]{20,}"),
     re.compile(r"sk-(?:proj-)?[A-Za-z0-9_\-]{20,}"),

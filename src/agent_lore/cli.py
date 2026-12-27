@@ -33,6 +33,9 @@ def main(argv: list[str] | None = None, served: bool = False) -> None:
     sub.add_parser("restore", help="rebuild the file ledger from raw/ and archive/ after losing state/")
     sub.add_parser("usage", help="count model calls (LM Studio, Ollama, Strata, Unsloth): no prompt or reply text is kept")
     sub.add_parser("detect")
+    trace_p = sub.add_parser("trace", help="trace each fix commit of a repo to the session that introduced the bug")
+    trace_p.add_argument("repo", type=Path)
+    trace_p.add_argument("--project", default=None, help="project name in the database (default: the folder name)")
     judge_p = sub.add_parser("judge", help="tier 2: a model judges new flags (needs judge_model in the config)")
     judge_p.add_argument("--limit", type=int, default=None, help="default: judge_max_per_run from the config")
     sub.add_parser("report", help="write this week's report to reports/YYYY-Www.md in the data dir")
@@ -246,6 +249,13 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace, cfg) ->
     elif args.command == "detect":
         from agent_lore.detect import run_rules
         _emit(run_rules(cfg))
+    elif args.command == "trace":
+        from agent_lore.trace import history_start, summarize, trace
+        bugs = trace(cfg, args.repo, args.project)
+        out = cfg.data_dir / "reports" / f"trace-{args.project or args.repo.resolve().name}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(bugs, indent=1), encoding="utf-8")
+        _emit({**summarize(bugs, history_start(cfg)), "report": str(out)})
     elif args.command == "judge":
         from agent_lore.judge.pipeline import run
         _emit(run(cfg, limit=args.limit).as_dict())
