@@ -7,6 +7,12 @@ lmstudio_url = "http://localhost:1234/v1"
 # Producers only: push weekly archives to the archive host over ssh (key auth). Leave out on the host itself.
 # archive_host = "user@archive-host"
 # archive_host_dir = "/data/AgentTranscripts"
+# Archive host only: fetch a Windows producer's archives over ssh (`agent-lore pull`, part of the host's runs).
+# For a producer that should not hold a login to the host. The producer runs `collect` and `archive`.
+# [[pull_from]]
+# host = "user@work-pc"
+# dir = "C:/Users/user/AgentTranscripts"   # its data_dir
+# machine = "work-pc"                      # its `machine`
 # Back these sessions up but leave them out of analysis (case-insensitive globs on the session's cwd).
 # exclude_cwds = ["*/ObsidianVault*", "*/Programs/SomeApp*"]
 # Tier-2 judge, analysis host only. Off until a mode is set; both were picked on the gold set (eval-score).

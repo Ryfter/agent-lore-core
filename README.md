@@ -146,7 +146,7 @@ Four ideas, in order of importance:
 |---|---|---|
 | `collect` | Copies new or changed history files into `raw/<machine>/<agent>/`, skipping files whose size and modification time are unchanged. | no |
 | `archive` | Writes the week's new files to `archive/<machine>/YYYY-Www.tar.zst`. | no |
-| `push`, `inbox`, `unpack` | Move archives from other machines to the archive host (ssh or a drop-box repository) and unpack them. | no |
+| `push`, `pull`, `inbox`, `unpack` | Move archives from other machines to the archive host (they send over ssh, the host fetches, or a drop-box repository) and unpack them. | no |
 | `ingest` | Parses every agent's format into sessions, turns and tool calls in DuckDB. Known secret patterns are removed first. | no |
 | `detect` | Rules flag candidate problems: repeated failures, rework, permission denials, corrections and more. | no |
 | `judge` | A model reads each flag with its surrounding turns and says whether it was a real problem and what kind. | yes |
@@ -299,6 +299,11 @@ archive over ssh. On the archive host run the full chain (it starts with `inbox`
 set `inbox_repo` and `archive_host = "inbox"` to use the drop box. Give it a new private repository used for nothing
 else: agent-lore commits to it, and clears its history once it is empty.
 
+If a producer should not hold a login to the archive host (a work computer, say), turn it around: leave `archive_host`
+out on that Windows producer, run `scripts/producer.ps1` there, and give the host a `[[pull_from]]` entry (see
+`config.example.toml`). The host logs in to the producer, reads its archives and checks each one's sha256. A producer
+that is switched off is skipped until next time.
+
 ## Run it every night (optional)
 
 The nightly run keeps search current and writes the diary, so yesterday's work can be found today.
@@ -405,6 +410,7 @@ The config is TOML. `config.example.toml` has every key with comments. The ones 
 | `exclude_cwds` | Back these sessions up but leave them out of analysis (case-insensitive globs on the working folder). |
 | `lmstudio_url` | Your OpenAI-compatible endpoint, default `http://localhost:1234/v1`. |
 | `archive_host`, `archive_host_dir` | Producers: where to push weekly archives over ssh. |
+| `pull_from` | Archive host: Windows producers to fetch archives from. |
 | `inbox_repo` | A new private git repository, used for nothing else, as a drop box when there is no direct route. |
 | `judge_mode`, `judge_model`, `judge_urls` | Turn the judge on and choose the model and endpoints. |
 | `judge_confirm_at` | The probability above which a flag counts as a real problem. |

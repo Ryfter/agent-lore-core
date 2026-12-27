@@ -45,9 +45,12 @@ while ((Get-Date) -lt $deadline) {
     if ($fresh) { "arrived: $($fresh.Name -join ', ')"; break }
     Start-Sleep -Seconds 60
 }
+# Archives from producers the host logs in to (a no-op without pull_from). After the wait, so they do not end it.
+& $uv run --quiet agent-lore pull
+$failed = $LASTEXITCODE
 # Archives from producers off the private network come through the drop-box repo (a no-op without inbox_repo).
 & $uv run --quiet agent-lore inbox
-$failed = $LASTEXITCODE
+if ($LASTEXITCODE -ne 0) { $failed = $LASTEXITCODE }
 & $uv run --quiet agent-lore unpack
 if ($LASTEXITCODE -ne 0) { $failed = $LASTEXITCODE }
 & $uv run --quiet agent-lore ingest

@@ -21,6 +21,8 @@ class Config:
     # Drop box for a producer with no route to the archive host: a private git repo URL. The producer also sets
     # archive_host = "inbox"; the archive host sets only inbox_repo and takes archives out with `inbox`.
     inbox_repo: str = ""
+    # Archive host: producers to fetch archives from with `pull`, as {host, dir, machine} tables.
+    pull_from: tuple[dict, ...] = ()
     # Sessions whose cwd matches one of these globs are kept in the backup but left out of lore.duckdb.
     exclude_cwds: tuple[str, ...] = ()
     # Repo folder name (lowercase) -> a role tag recorded in the collection manifest, e.g. the repo that holds
@@ -84,6 +86,7 @@ def load(path: Path | None = None) -> Config:
                   dev_roots=[os.path.expanduser(r) for r in raw.get("dev_roots", [])], lmstudio_url=raw.get("lmstudio_url", "http://localhost:1234/v1"),
                   archive_host=raw.get("archive_host", ""), archive_host_dir=raw.get("archive_host_dir", ""),
                   inbox_repo=raw.get("inbox_repo", ""),
+                  pull_from=tuple(raw.get("pull_from", [])),
                   exclude_cwds=tuple(raw.get("exclude_cwds", [])),
                   repo_roles=tuple((str(k).lower(), str(v)) for k, v in raw.get("repo_roles", {}).items()), judge_model=raw.get("judge_model", ""),
                   judge_urls=tuple(raw.get("judge_urls", [])),

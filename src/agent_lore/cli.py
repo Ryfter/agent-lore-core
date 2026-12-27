@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None, served: bool = False) -> None:
     archive_p.add_argument("--week", default=None)
 
     sub.add_parser("push", help="send this machine's archives to the archive host")
+    sub.add_parser("pull", help="archive host: fetch producers' archives over ssh (pull_from)")
     sub.add_parser("inbox", help="archive host: take archives out of the drop-box repo (inbox_repo)")
     sub.add_parser("unpack", help="archive host: unpack other machines' archives for ingest")
     sub.add_parser("ingest")
@@ -208,6 +209,13 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace, cfg) ->
             from agent_lore.push import push
             result = push(cfg)
         _emit({"sent": result.sent, "unchanged": result.unchanged, "errors": result.errors})
+        if result.errors:
+            sys.exit(1)
+    elif args.command == "pull":
+        from agent_lore.pull import pull
+        result = pull(cfg)
+        _emit({"received": result.received, "unchanged": result.unchanged, "offline": result.offline,
+               "errors": result.errors})
         if result.errors:
             sys.exit(1)
     elif args.command == "inbox":

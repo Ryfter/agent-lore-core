@@ -18,7 +18,7 @@ $weekly = Get-ScheduledTask -TaskName 'agent-lore weekly backup' -ErrorAction Si
 if ($weekly -and $weekly.State -eq 'Running') { "the weekly run is going: skipping tonight"; exit 0 }
 
 $failed = 0
-foreach ($stage in 'collect', 'inbox', 'unpack', 'ingest', 'usage') {
+foreach ($stage in 'collect', 'pull', 'inbox', 'unpack', 'ingest', 'usage') {
     & $uv run --quiet agent-lore $stage
     if ($LASTEXITCODE -ne 0) { $failed = $LASTEXITCODE }
 }
