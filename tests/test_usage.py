@@ -1,5 +1,8 @@
+import json
+import sqlite3
+
 from agent_lore.config import Config
-from agent_lore.usage import collect_usage, prune, scan
+from agent_lore.usage import (collect_others, collect_usage, prune, scan, scan_ollama, scan_strata)
 
 LOG = """[2026-12-20 10:00:00][DEBUG] Received request: POST to /v1/chat/completions with body {
   "model": "demo/model",
@@ -74,3 +77,49 @@ def test_recent_logs_stay(tmp_path):
 def test_no_logs_writes_nothing(tmp_path):
     assert collect_usage(_cfg(tmp_path), tmp_path / "none")["path"] is None
     assert not (tmp_path / "data").exists()
+
+
+def test_ollama_calls_go_to_the_model_loaded_before_them(tmp_path):
+    models = tmp_path / "models"
+    manifest = models / "manifests" / "registry.ollama.ai" / "library" / "demo" / "7b"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"layers": [{"digest": "sha256:abc123def456"}]}))
+    logs = tmp_path / "ollama"
+    logs.mkdir()
+    (logs / "server.log").write_text(f"""time=2026-12-22T15:00:00 level=INFO msg="starting"
+time=2026-12-22T15:00:01 level=INFO msg="using llama-server for model" model={tmp_path}/moved-away/blobs/sha256-abc123def456
+time=2026-12-22T15:00:02 level=INFO msg="using llama-server for model" model={models}/blobs/sha256-abc123def456
+slot   operator(): id  0 | task 1 | new prompt, n_ctx_slot = 4096, n_keep = 0, task.n_tokens = 40
+slot print_timing: id  0 | task 1 | prompt eval time =     10.0 ms /    40 tokens
+slot print_timing: id  0 | task 1 |        eval time =    100.0 ms /     7 tokens
+[GIN] 2026/12/22 - 15:00:05 | 200 |    1m3s |       127.0.0.1 | POST     "/v1/chat/completions"
+[GIN] 2026/12/22 - 15:00:06 | 200 |    2.7ms |       127.0.0.1 | POST     "/api/generate"
+[GIN] 2026/12/22 - 15:00:07 | 200 |    4.0ms |       127.0.0.1 | POST     "/api/show"
+""")
+    (only,) = scan_ollama(logs)
+    assert (only["model"], only["requests"], only["seconds"]) == ("demo:7b", 1, 63)
+    assert (only["prompt_tokens"], only["completion_tokens"]) == (40, 7)
+
+
+def test_strata_counts_reply_tokens(tmp_path):
+    (tmp_path / "app-1.server.log").write_text("""[strata] Demo4-35B: ready
+[strata] answering: 9 of max 65536 tokens, 1.0 tok/s, 1 s
+[strata] done: 1072 tokens in 6 s (251.8 tok/s) (stop, cancel=False)
+[strata] done: 36 tokens in 2 s (261.6 tok/s) (stop, cancel=False)
+""")
+    (only,) = scan_strata(tmp_path)
+    assert (only["model"], only["requests"], only["completion_tokens"], only["seconds"]) == ("Demo4-35B", 2, 1108, 8)
+
+
+def test_unsloth_reads_only_the_numbers_of_saved_replies(tmp_path):
+    db = tmp_path / ".unsloth" / "studio" / "studio.db"
+    db.parent.mkdir(parents=True)
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE chat_messages (role TEXT, content_json TEXT, metadata_json TEXT, created_at INTEGER)")
+    meta = {"modelId": "demo/model", "timing": {"durationMs": 2500}, "usage": {"promptTokens": 5, "completionTokens": 9}}
+    con.execute("INSERT INTO chat_messages VALUES ('assistant', 'PRIVATE WORDS', ?, 1797940800000)", [json.dumps(meta)])
+    con.commit()
+    con.close()
+    result = collect_others(_cfg(tmp_path), home=tmp_path)
+    assert result["unsloth"]["models"]["demo/model"]["tokens"] == 14
+    assert "PRIVATE" not in (tmp_path / "data" / "reports" / "unsloth-usage-m.csv").read_text()
