@@ -2,7 +2,7 @@ import json
 import sqlite3
 
 from agent_lore.config import Config
-from agent_lore.usage import (collect_others, collect_usage, prune, scan, scan_ollama, scan_strata)
+from agent_lore.usage import (collect_others, collect_usage, lmstudio_logs, prune, scan, scan_ollama, scan_strata)
 
 LOG = """[2026-12-20 10:00:00][DEBUG] Received request: POST to /v1/chat/completions with body {
   "model": "demo/model",
@@ -123,3 +123,9 @@ def test_unsloth_reads_only_the_numbers_of_saved_replies(tmp_path):
     result = collect_others(_cfg(tmp_path), home=tmp_path)
     assert result["unsloth"]["models"]["demo/model"]["tokens"] == 14
     assert "PRIVATE" not in (tmp_path / "data" / "reports" / "unsloth-usage-m.csv").read_text()
+
+
+def test_a_moved_lm_studio_folder_is_followed(tmp_path):
+    assert lmstudio_logs(tmp_path) == tmp_path / ".lmstudio" / "server-logs"
+    (tmp_path / ".lmstudio-home-pointer").write_text(f"{tmp_path / 'elsewhere'}\n")
+    assert lmstudio_logs(tmp_path) == tmp_path / "elsewhere" / "server-logs"

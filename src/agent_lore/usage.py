@@ -22,7 +22,6 @@ from pathlib import Path
 
 from agent_lore.config import Config
 
-LOG_DIR = Path("~/.lmstudio/server-logs")
 _HEAD = re.compile(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]\s*\[(\w+)\](.*)")
 _MODEL = re.compile(r"\[([^\]]+)\] (.*)")
 _USAGE = re.compile(r'\s*"(prompt_tokens|completion_tokens)": (\d+)')
@@ -268,6 +267,14 @@ def scan_unsloth(db: Path) -> list[dict]:
     return [rows[key] for key in sorted(rows)]
 
 
+def lmstudio_logs(home: Path | None = None) -> Path:
+    """LM Studio's server logs. Its folder can live elsewhere, and then a pointer file in the home folder says where."""
+    home = home or Path.home()
+    pointer = home / ".lmstudio-home-pointer"
+    moved = pointer.read_text(encoding="utf-8-sig", errors="replace").strip() if pointer.is_file() else ""
+    return (Path(moved) if moved else home / ".lmstudio") / "server-logs"
+
+
 def _save(cfg: Config, tool: str, found: list[dict]) -> dict:
     """Merge `found` into this machine's CSV for `tool` and total it by model."""
     out = cfg.data_dir / "reports" / f"{tool}-usage-{cfg.machine}.csv"
@@ -304,7 +311,7 @@ def _save(cfg: Config, tool: str, found: list[dict]) -> dict:
 
 def collect_usage(cfg: Config, log_dir: Path | None = None) -> dict:
     """LM Studio: count, save, and only then delete logs older than `lmstudio_log_days`."""
-    logs = (log_dir or LOG_DIR).expanduser()
+    logs = log_dir.expanduser() if log_dir else lmstudio_logs()
     result = _save(cfg, "lmstudio", scan(logs))
     return {**result, "logs_removed": prune(logs, cfg.lmstudio_log_days)}
 
