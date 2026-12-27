@@ -344,6 +344,8 @@ Recovery is the least tested part of this project: keep your own backup of the d
 
 ```bash
 uv run agent-lore doctor                          # is everything healthy, and when did each stage last run?
+uv run agent-lore usage                           # LM Studio calls per model: counts and timings, no text
+                                                  # lmstudio_log_days = 14 also deletes older logs
 uv run agent-lore review list                     # proposals waiting for you
 uv run agent-lore review show <id>                # the problem, the evidence, the target file, the diff
 uv run agent-lore review accept <id>              # makes a branch in the target repo (never main)

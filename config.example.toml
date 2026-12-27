@@ -25,6 +25,10 @@ lmstudio_url = "http://localhost:1234/v1"
 # judge_max_per_run = 300               # ceiling on flags per run
 # judge_max_minutes = 360               # stop starting flags after this long (0: no time limit)
 # judge_skip_rules = ["token_hog", "interrupt", "long_session"]  # never judged: under 10% real on the backlog
+# `agent-lore usage` counts LM Studio's server logs. Set this to also delete logs older than that many days, after
+# they are counted. They hold full prompts and replies, and can grow by gigabytes. Off (0) unless you set it.
+# lmstudio_log_days = 14
+
 # Nightly diary, archive host only. Stays off until you have read a run.
 # diary_model defaults to judge_model; a +nothink suffix is ignored. quiet_status_url is the quiet page.
 # host_repo is this repo's folder on the archive host, so a producer can search there.

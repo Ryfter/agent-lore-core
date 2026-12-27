@@ -30,3 +30,4 @@ trap 'rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true' EXIT
 uv run --quiet agent-lore collect
 uv run --quiet agent-lore archive
 uv run --quiet agent-lore push
+uv run --quiet agent-lore usage >/dev/null  # model call counts; LM Studio's logs may not last

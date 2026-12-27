@@ -30,6 +30,7 @@ def main(argv: list[str] | None = None, served: bool = False) -> None:
     sub.add_parser("unpack", help="archive host: unpack other machines' archives for ingest")
     sub.add_parser("ingest")
     sub.add_parser("restore", help="rebuild the file ledger from raw/ and archive/ after losing state/")
+    sub.add_parser("usage", help="count model calls in LM Studio's server logs: no prompt or reply text is kept")
     sub.add_parser("detect")
     judge_p = sub.add_parser("judge", help="tier 2: a model judges new flags (needs judge_model in the config)")
     judge_p.add_argument("--limit", type=int, default=None, help="default: judge_max_per_run from the config")
@@ -231,6 +232,9 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace, cfg) ->
         _emit(result)
         if result["errors"]:
             sys.exit(1)
+    elif args.command == "usage":
+        from agent_lore.usage import collect_usage
+        _emit(collect_usage(cfg))
     elif args.command == "detect":
         from agent_lore.detect import run_rules
         _emit(run_rules(cfg))

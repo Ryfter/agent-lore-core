@@ -53,6 +53,8 @@ class Config:
     # Nightly diary, archive host. Off until diary_enabled, so a pushed build does not write one before
     # it has been read. An empty diary_model means judge_model. quiet_status_url is the quiet page;
     # host_repo is this repo's folder on the archive host.
+    # `usage` deletes LM Studio server logs older than this many days, once counted. 0 keeps them all.
+    lmstudio_log_days: int = 0
     diary_enabled: bool = False
     diary_model: str = ""
     quiet_status_url: str = ""
@@ -93,5 +95,6 @@ def load(path: Path | None = None) -> Config:
                   judge_skip_rules=tuple(raw.get("judge_skip_rules", list(Config.judge_skip_rules))),
                   draft_model=raw.get("draft_model", ""), rule_targets=tuple(raw.get("rule_targets", [])),
                   proposals_per_week=int(raw.get("proposals_per_week", 5)),
+                  lmstudio_log_days=int(raw.get("lmstudio_log_days", 0)),
                   diary_enabled=bool(raw.get("diary_enabled", False)), diary_model=raw.get("diary_model", ""),
                   quiet_status_url=raw.get("quiet_status_url", ""), host_repo=raw.get("host_repo", ""))
