@@ -141,6 +141,20 @@ SOURCES = [
         drop_tables=("ItemTable",),  # editor settings, including sign-in state; chats are not in it
     ),
     SourceDef("cursor", _app_roots("Cursor", "globalStorage", "workspaceStorage"), ["*/workspace.json"], subdir="ide"),
+    # Found by the 2026-12-27 coverage audit. Backed up so nothing is lost; none has a parser yet.
+    # Each include names the chat files only: these folders also hold sign-in files.
+    SourceDef(
+        "commandcode",
+        _home_roots("~/.commandcode"),
+        ["projects/**/*.jsonl", "history.jsonl"],
+        ["projects/private-var-folders-*/**", "projects/*appdata-local-temp*/**"],  # throwaway test runs
+    ),
+    SourceDef("copilot", _home_roots("~/.copilot"),
+              ["session-state/**/events.jsonl", "history-session-state/*.json"]),
+    SourceDef("muse", _home_roots("~/.local/share/muse"), ["sessions/**/session.jsonl"]),
+    SourceDef("pi", _home_roots("~/.pi"), ["agent/sessions/**/*.jsonl"]),
+    # Claude Code run under another config folder (the Infinitary app keeps one per account). Same format.
+    SourceDef("claude_code", _home_roots("~/.claude-infinitary-*"), ["projects/**/*.jsonl"], subdir="infinitary"),
 ]
 
 def _excluded(rel: Path, excludes: list[str]) -> bool:
@@ -155,11 +169,15 @@ def _expand(pattern: str, home: Path | None) -> Path:
 
 def discover(src: SourceDef, home: Path | None = None) -> list[tuple[Path, Path]]:
     roots = src.roots.get(sys.platform, [])
-    multi = len(roots) > 1
+    # A root ending in a wildcard is every folder that matches. Several folders: keep each one's name in the path.
+    multi = len(roots) > 1 or any("*" in root for root in roots)
+    bases: list[Path] = []
+    for root in roots:
+        path = _expand(root, home)
+        bases += sorted(path.parent.glob(path.name)) if "*" in path.name else [path]
     found: list[tuple[Path, Path]] = []
     seen: set[Path] = set()
-    for root in roots:
-        base = _expand(root, home)
+    for base in bases:
         if not base.is_dir():
             continue
         for pattern in src.include:

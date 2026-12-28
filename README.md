@@ -471,7 +471,8 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 - **The judge is a model.** It is checked against your own labels, not assumed correct. Rules that are mostly noise show
   up in the report.
 - **It needs volume.** A pattern needs to repeat to show. A few sessions a week will not produce much.
-- **Only agents it can read.** Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor and OpenCode today. Adding one means a
+- **Only agents it can read.** Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor and OpenCode today. It also backs up Command Code,
+  Copilot CLI, Muse and Pi history, but does not read it into the database yet. Adding a reader means a
   source definition and a parser (see [docs/architecture.md](docs/architecture.md)).
 - **An ssh archive host must run Windows** (PowerShell). Other systems can use the drop box or run on one machine.
 - **The drop box holds unscrubbed archives** in its git history until the repository is wiped or deleted. History is
