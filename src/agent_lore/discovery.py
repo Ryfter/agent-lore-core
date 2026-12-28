@@ -31,6 +31,7 @@ _IGNORE = (
     "*/projecth/status/*",             # which sessions are running, no chat
     "*/infinitary/work/standby/*",          # its own spare copy of the task database
     ".llm-bench-local/*",                  # benchmark data, not a tool's history
+    "*/Omi/users/*/omi.db",                # records real-life talk, other people included: not to be collected
 )
 _CHAT = re.compile(rb'"(?:role|type)"\s*:\s*"(?:user|assistant)(?:_message|\.message)?"')
 _WORDS = re.compile(r"(?i)session|conversation|chat|history|transcript|thread|message")

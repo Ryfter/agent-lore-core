@@ -98,6 +98,8 @@ def test_scan_reports_unknown_chat_stores_and_nothing_else(tmp_path):
     _file(home, ".newtool/node_modules/x/y.jsonl")
     _db(home, ".config/infinitary/work/standby/copy/firstmate.db", messages="a standby copy")
 
+    _db(home, ".config/Omi/" + "users/u1/omi.db", messages="real-life talk, left alone on purpose")
+
     found = discovery.scan(home)
 
     assert [(f["folder"], f["files"]) for f in found] == [(".newtool/projects", 1), (".othertool", 1)]
