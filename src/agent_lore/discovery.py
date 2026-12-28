@@ -29,6 +29,7 @@ _IGNORE = (
     ".gemini/antigravity*/code_tracker/*",  # snapshots of project files
     "*/Cursor/User/globalStorage/conversation-search.db", "*/Cursor/molten/*",  # search indexes
     "*/projecth/status/*",             # which sessions are running, no chat
+    "*/infinitary/work/standby/*",          # its own spare copy of the task database
     ".llm-bench-local/*",                  # benchmark data, not a tool's history
 )
 _CHAT = re.compile(rb'"(?:role|type)"\s*:\s*"(?:user|assistant)(?:_message|\.message)?"')

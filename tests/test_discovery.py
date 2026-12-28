@@ -96,6 +96,7 @@ def test_scan_reports_unknown_chat_stores_and_nothing_else(tmp_path):
     _file(home, ".quiet/events.jsonl", '{"event":"tick"}\n')   # not a chat
     _db(home, ".quiet/cache.db", settings="x")
     _file(home, ".newtool/node_modules/x/y.jsonl")
+    _db(home, ".config/infinitary/work/standby/copy/firstmate.db", messages="a standby copy")
 
     found = discovery.scan(home)
 
