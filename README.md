@@ -5,7 +5,7 @@ helps you fix it, and tells you whether the fix worked.**
 
 ![The weekly pipeline: collect, archive, push, unpack, ingest, detect, judge, patterns, propose, review, outcomes, report](docs/img/pipeline.svg)
 
-It reads the conversation history that Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor and OpenCode already keep on
+It reads the conversation history that Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor, OpenCode and Command Code already keep on
 your disk, copies it somewhere safe before the agents purge it, finds the places where an agent wasted your time (failed
 tool calls, retry loops, rework, permission walls), has a local model judge which of those were real, groups the real
 ones into recurring patterns, and drafts a small fix for the worst ones. You review each fix. Later it measures whether
@@ -471,7 +471,7 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 - **The judge is a model.** It is checked against your own labels, not assumed correct. Rules that are mostly noise show
   up in the report.
 - **It needs volume.** A pattern needs to repeat to show. A few sessions a week will not produce much.
-- **Only agents it can read.** Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor and OpenCode today. It also backs up Command Code,
+- **Only agents it can read.** Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor, OpenCode and Command Code today. It also backs up
   Copilot CLI, Muse and Pi history, but does not read it into the database yet. Adding a reader means a
   source definition and a parser (see [docs/architecture.md](docs/architecture.md)).
 - **An ssh archive host must run Windows** (PowerShell). Other systems can use the drop box or run on one machine.

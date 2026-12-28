@@ -54,17 +54,20 @@ _CLASS = {
         "Bash", "bash", "shell", "exec_command", "PowerShell", "local_shell", "write_stdin",
         "run_terminal_command", "run_command", "Shell", "AwaitShell", "execute_pwsh", "execute_bash", "shell_command",
         "run_terminal_command_v2", "run_terminal_cmd",
+        "shell_output", "kill_shell",  # Command Code
     },
     "search": {
         "Grep", "Glob", "LS", "search", "find", "list_dir", "grep", "grep_search", "find_by_name", "rg",
         "list_directory", "ripgrep_raw_search", "glob_file_search", "file_search",
         "glob", "list",  # OpenCode
+        "read_directory",  # Command Code
     },
     "web": {"WebFetch", "WebSearch", "web_search", "web__run", "web_fetch", "search_web", "remote_web_search", "read_url_content", "webfetch", "websearch"},
     "subagent": {
         "Agent", "Task", "spawn_agent", "spawn_subagent", "SendMessage", "send_message", "wait_agent",
         "list_agents", "ListAgents", "followup_task", "invoke_subagent", "invoke_sub_agent", "subagent_response",
         "get_command_or_subagent_output", "task",
+        "agent", "agent_output",  # Command Code
     },
     "mcp": {
         "CallMcpTool", "GetMcpTools", "CallDynamicTool", "GetDynamicTools", "use_tool", "search_tool", "ToolSearch",
@@ -73,6 +76,7 @@ _CLASS = {
     "plan": {
         "TodoWrite", "todo_write", "update_plan", "todo_list", "manage_task", "update_current_step",
         "TaskCreate", "TaskUpdate", "todowrite", "todoread",
+        "task_create", "task_update",  # Command Code
     },
     "ask": {"AskUserQuestion", "ask_user_question", "AskQuestion", "ask_question", "question"},
 }

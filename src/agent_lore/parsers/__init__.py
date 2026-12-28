@@ -6,6 +6,7 @@ from pathlib import Path
 
 from agent_lore.parsers.claude_code import parse_claude_code
 from agent_lore.parsers.codex import parse_codex
+from agent_lore.parsers.commandcode import parse_commandcode
 from agent_lore.parsers.cursor import parse_cursor as _parse_cursor_store
 from agent_lore.parsers.cursor_editor import parse_cursor_editor
 from agent_lore.parsers.gemini import parse_gemini
@@ -59,13 +60,15 @@ PARSERS = {
     "kiro": parse_kiro,
     "cursor": parse_cursor,
     "opencode": parse_opencode,
+    "commandcode": parse_commandcode,
 }
 # gemini 3: any model step after a planner step is its tool output (was GENERIC only); conversation .db files.
 # claude_code 4, codex 4, grok 3: tool classes for TaskCreate/TaskUpdate, shell_command, view_image and
 # get_command_or_subagent_output (classes are set at parse time).
 # codex 5: apply_patch file names stop at an escaped line break.
 # claude_code 5, cursor 3: compact summaries and "[Request interrupted by user…]" lines are injected, not human.
-PARSER_VERSION = {"claude_code": 5, "codex": 5, "grok": 3, "gemini": 3, "kiro": 2, "cursor": 3, "opencode": 1}
+PARSER_VERSION = {"claude_code": 5, "codex": 5, "grok": 3, "gemini": 3, "kiro": 2, "cursor": 3, "opencode": 1,
+                  "commandcode": 1}
 
 
 def _peek_native_id(agent: str, path: Path) -> str:
@@ -185,6 +188,11 @@ def _kiro_companions(path: Path) -> list[Path]:
     return [path.with_suffix(".json")]
 
 
+def _commandcode_session(path: Path) -> bool:
+    """A project's session file; `.checkpoints.jsonl` beside it and the prompt history are not sessions."""
+    return "projects" in path.parts and path.suffix == ".jsonl" and not path.name.endswith(".checkpoints.jsonl")
+
+
 def _cursor_session(path: Path) -> bool:
     return path.name == "store.db" or _cursor_editor(path)
 
@@ -223,6 +231,7 @@ SESSION_FILE: dict[str, Callable[[Path], bool]] = {
     "kiro": _kiro_session,
     "cursor": _cursor_session,
     "opencode": _opencode_session,
+    "commandcode": _commandcode_session,
 }
 NATIVE_ID: dict[str, Callable[[Path], str]] = {
     "claude_code": _claude_native_id,

@@ -141,7 +141,7 @@ SOURCES = [
         drop_tables=("ItemTable",),  # editor settings, including sign-in state; chats are not in it
     ),
     SourceDef("cursor", _app_roots("Cursor", "globalStorage", "workspaceStorage"), ["*/workspace.json"], subdir="ide"),
-    # Found by the 2026-12-27 coverage audit. Backed up so nothing is lost; none has a parser yet.
+    # Found by the 2026-12-27 coverage audit. Backed up so nothing is lost; only commandcode has a parser.
     # Each include names the chat files only: these folders also hold sign-in files.
     SourceDef(
         "commandcode",
