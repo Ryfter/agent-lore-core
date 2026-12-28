@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from agent_lore.config import Config
+from agent_lore.scrub import scrub_values
 
 STAGES = ("collect", "archive", "push", "pull", "inbox", "unpack", "ingest", "index", "diary", "detect", "judge", "patterns", "merge", "propose", "report", "surface")
 
@@ -17,6 +18,9 @@ def runs_path(cfg: Config) -> Path:
 def record(cfg: Config, command: str, ok: bool, result: object, started: datetime) -> None:
     path = runs_path(cfg)
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Error text can quote a command line or a config: clean it before it is kept. Through JSON first, so that
+    # paths and dates become strings the scrubber sees.
+    result = scrub_values(json.loads(json.dumps(result, default=str)))
     line = {
         "at": started.isoformat(timespec="seconds"),
         "seconds": round((datetime.now(timezone.utc) - started).total_seconds(), 1),

@@ -17,7 +17,7 @@ from agent_lore.collect import open_state
 from agent_lore.config import Config
 from agent_lore.db import connect
 from agent_lore.judge.pipeline import MAX_TRIES, PROMPT_VERSION, ensure_schema, set_aside
-from agent_lore.scrub import scrub
+from agent_lore.scrub import scrub, scrub_values
 
 CHECK_IN_DAYS = 8  # a weekly producer whose newest archive is older than this missed a week
 _NOISE = re.compile(r"[0-9a-f]{8,}|\d+|[A-Za-z]:\\[^\s'\"]+|/[^\s'\"]+")
@@ -186,7 +186,7 @@ def _stage_rows(cfg: Config, now: datetime) -> list[list]:
         if runs:
             last = runs[-1]
             state = "ok" if last.get("ok") else "**failed**"
-            result = json.dumps(last.get("result"), default=str)[:120]
+            result = json.dumps(scrub_values(last.get("result")), default=str)[:120]  # older lines were kept as is
             rows.append([stage, f"{state} ({len(runs)} run{'s' if len(runs) != 1 else ''})", last["at"][:16], result])
         elif stage in ever:
             rows.append([stage, "**not run this week**", ever[stage]["at"][:16], ""])

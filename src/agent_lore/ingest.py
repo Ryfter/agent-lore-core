@@ -70,7 +70,8 @@ def _missing_entry(agent: str, path: Path, size: object) -> bool:
     return session_file(agent, path)
 
 
-def _items(cfg: Config) -> tuple[list[_Item], int]:
+def _items(cfg: Config) -> tuple[list[_Item], list[str]]:
+    """The session files to read, and the raw paths of collected ones that are gone."""
     state = state_db(cfg)
     scon = duckdb.connect(str(state), read_only=True)
     try:
@@ -80,14 +81,14 @@ def _items(cfg: Config) -> tuple[list[_Item], int]:
         scon.close()
 
     grouped: dict[tuple[str, str, str], list[Path]] = defaultdict(list)
-    missing = 0
+    missing: list[str] = []
     for machine, agent, raw_path, size in rows:
         if agent not in PARSERS:
             continue
         path = Path(raw_path)
         if not path.is_file():
             if _missing_entry(agent, path, size):
-                missing += 1
+                missing.append(raw_path)
             continue
         if not session_file(agent, path):
             continue
@@ -147,6 +148,34 @@ def _rescrub_stored(con: duckdb.DuckDBPyConnection) -> None:
         except Exception:
             con.execute("ROLLBACK")
             raise
+
+
+# Text written from the chats by later stages. None of it is re-made from the raw files.
+_DERIVED_TEXT = (("diary", "summary"), ("incidents", "root_cause"), ("judge_failures", "last_error"),
+                 ("pattern_summaries", "summary"))
+
+
+def _rescrub_derived(con: duckdb.DuckDBPyConnection) -> None:
+    """After a scrubber change, clean what the judge, merge and diary stages stored. Once per version."""
+    con.execute("CREATE TABLE IF NOT EXISTS derived_scrub (version INT)")
+    if con.execute("SELECT max(version) FROM derived_scrub").fetchone()[0] == SCRUB_VERSION:
+        return
+    tables = {row[0] for row in con.execute("SELECT table_name FROM information_schema.tables").fetchall()}
+    con.execute("BEGIN TRANSACTION")
+    try:
+        for table, column in _DERIVED_TEXT:
+            if table not in tables:
+                continue
+            for rowid, value in con.execute(f"SELECT rowid, {column} FROM {table}").fetchall():
+                clean = _scrub(value)
+                if clean != value:
+                    con.execute(f"UPDATE {table} SET {column} = ? WHERE rowid = ?", [clean, rowid])
+        con.execute("DELETE FROM derived_scrub")
+        con.execute("INSERT INTO derived_scrub VALUES (?)", [SCRUB_VERSION])
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
 
 
 def _exclude(con: duckdb.DuckDBPyConnection, item: _Item, cwd: str | None, digest: str, version: int) -> None:
@@ -295,8 +324,8 @@ def _prune(con: duckdb.DuckDBPyConnection, live: set[str]) -> int:
         pruned += 1
     return pruned
 
-def _load_context(con: duckdb.DuckDBPyConnection, cfg: Config) -> tuple[int, int]:
-    """Load every machine's context manifests into context_snapshots; returns (loaded, errors).
+def _load_context(con: duckdb.DuckDBPyConnection, cfg: Config) -> tuple[int, list[tuple[str, str]]]:
+    """Load every machine's context manifests into context_snapshots; returns (loaded, [(raw path, why)]).
 
     A separate path from the chat parsers: `_context` is not an agent, just a manifest per machine and week.
     A manifest already loaded with the same hash is skipped, so a rerun does nothing.
@@ -308,7 +337,7 @@ def _load_context(con: duckdb.DuckDBPyConnection, cfg: Config) -> tuple[int, int
         ).fetchall()
     finally:
         scon.close()
-    loaded = errors = 0
+    loaded, errors = 0, []
     for machine, rel_path, raw_path in rows:
         path = Path(raw_path)
         if not path.is_file():
@@ -324,6 +353,12 @@ def _load_context(con: duckdb.DuckDBPyConnection, cfg: Config) -> tuple[int, int
                 continue
             files = data.get("files") or []
             osinfo = data.get("os") or {}
+            # Work everything out before touching the stored row: a broken manifest must not cost the good one.
+            values = [machine, week, data.get("collected_at"),
+                      " ".join(str(osinfo.get(k, "")) for k in ("system", "release", "machine")).strip() or None,
+                      len(data.get("repos") or []), len(files), sum(1 for f in files if f.get("present")),
+                      json.dumps(data, sort_keys=True), digest, raw_path, datetime.now(timezone.utc)]
+            con.execute("BEGIN TRANSACTION")
             con.execute("DELETE FROM context_snapshots WHERE machine = ? AND iso_week = ?", [machine, week])
             con.execute(
                 """
@@ -331,14 +366,17 @@ def _load_context(con: duckdb.DuckDBPyConnection, cfg: Config) -> tuple[int, int
                     (machine, iso_week, collected_at, os, n_repos, n_files, n_present, manifest, sha256, raw_path, loaded_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                [machine, week, data.get("collected_at"),
-                 " ".join(str(osinfo.get(k, "")) for k in ("system", "release", "machine")).strip() or None,
-                 len(data.get("repos") or []), len(files), sum(1 for f in files if f.get("present")),
-                 json.dumps(data, sort_keys=True), digest, raw_path, datetime.now(timezone.utc)],
+                values,
             )
+            con.execute("COMMIT")
             loaded += 1
-        except (OSError, ValueError, AttributeError, TypeError, duckdb.Error):
-            errors += 1
+        except (OSError, ValueError, AttributeError, TypeError, duckdb.Error) as exc:
+            if isinstance(exc, duckdb.Error):
+                try:
+                    con.execute("ROLLBACK")
+                except duckdb.Error:
+                    pass  # nothing was open
+            errors.append((raw_path, f"context manifest: {type(exc).__name__}: {exc}"))
     return loaded, errors
 
 _SIDECARS = ("-wal", "-shm", "-journal", ".DS_Store")  # SQLite readers make these beside a raw database
@@ -365,10 +403,21 @@ def _incomplete(cfg: Config, con: duckdb.DuckDBPyConnection) -> tuple[int, dict[
     return missing, owned
 
 
-def ingest(cfg: Config) -> dict[str, int]:
+_NAMED = 10  # failures named in one run's result; the count in `errors` is always complete
+
+
+def _name_failure(cfg: Config, counts: dict, raw: str, why: str) -> None:
+    named = counts.setdefault("failed_files", [])
+    if len(named) < _NAMED:
+        named.append(scrub_json(f"{_place(cfg, raw)}: {why}"[:300]))
+
+
+def ingest(cfg: Config) -> dict:
     counts = {key: 0 for key in _KEYS}
     items, missing = _items(cfg)
-    counts["errors"] += missing
+    counts["errors"] += len(missing)
+    for raw in missing:
+        _name_failure(cfg, counts, raw, "missing from raw/")
     sig = _exclude_sig(cfg.exclude_cwds)
     con = connect(cfg)
     try:
@@ -419,8 +468,9 @@ def ingest(cfg: Config) -> dict[str, int]:
                         continue
                     results = [(item.sid, parsed)]
                     file_cwd, file_sig = parsed.cwd, None
-            except Exception:
+            except Exception as exc:
                 counts["errors"] += 1
+                _name_failure(cfg, counts, raw, f"unreadable: {type(exc).__name__}: {exc}")
                 continue
             here = _place(cfg, raw)  # never take over a session whose own file cannot be read again
             results = [(f"{sid}#{item.path.stem}" if owned.get(sid, here) != here else sid, r) for sid, r in results]
@@ -430,9 +480,14 @@ def ingest(cfg: Config) -> dict[str, int]:
                 if keep:
                     warnings.warn(f"{raw} now holds less than the database for {sorted(keep)}; the stored turns are kept")
                 n_turns, n_calls = _write(con, cfg, item, results, digest, version, file_cwd, file_sig, keep)
-            except Exception:
+            except Exception as exc:
                 counts["errors"] += 1
+                _name_failure(cfg, counts, raw, f"not stored: {type(exc).__name__}: {exc}")
                 continue
+            bad = sum(r.bad_lines for _, r in results)
+            if bad and not n_turns:  # a few bad lines are normal (a file caught mid-write); nothing else is not
+                counts["errors"] += 1
+                _name_failure(cfg, counts, raw, f"unreadable: {bad} bad lines and no turns")
             counts["files"] += 1
             counts["sessions"] += len(results)
             counts["turns"] += n_turns
@@ -440,8 +495,11 @@ def ingest(cfg: Config) -> dict[str, int]:
         if not unlisted:  # a file may look superseded only because its replacement is not listed yet
             counts["pruned"] = _prune(con, {str(item.path) for item in items})
         _rescrub_stored(con)
-        counts["context_snapshots"], ctx_errors = _load_context(con, cfg)
-        counts["errors"] += ctx_errors
+        _rescrub_derived(con)
+        counts["context_snapshots"], bad_context = _load_context(con, cfg)
+        counts["errors"] += len(bad_context)
+        for raw, why in bad_context:
+            _name_failure(cfg, counts, raw, why)
         return counts
     finally:
         con.close()

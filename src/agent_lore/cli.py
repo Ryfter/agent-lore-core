@@ -4,6 +4,7 @@ from dataclasses import replace
 import os
 import json
 import sys
+import traceback
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -136,6 +137,7 @@ def main(argv: list[str] | None = None, served: bool = False) -> None:
         cfg = replace(cfg, archive_host="")  # this is the host: answer here
 
     from agent_lore import runlog
+    from agent_lore.scrub import scrub
     if args.command not in runlog.STAGES:
         _dispatch(parser, args, cfg)
         return
@@ -146,10 +148,18 @@ def main(argv: list[str] | None = None, served: bool = False) -> None:
         runlog.record(cfg, args.command, exc.code in (0, None), _last[0], started)
         raise
     except BaseException as exc:
-        runlog.record(cfg, args.command, False, f"{type(exc).__name__}: {exc}"[:300], started)
-        raise
+        runlog.record(cfg, args.command, False, scrub(f"{type(exc).__name__}: {exc}").text[:300], started)
+        trace = scrub("".join(traceback.format_exception(exc)))
+        if not trace.redactions:
+            raise
+        sys.stderr.write(trace.text)  # the usual traceback would print the secret into the task's log
+        raise SystemExit(1) from None
     # These two carry on past a bad file and exit 0, so the rest of the chain runs; the log still says it failed.
     partial = args.command in ("collect", "ingest") and isinstance(_last[0], dict) and bool(_last[0].get("errors"))
+    # One bad answer is retried next run and is not news. Failures with no success at all are.
+    done = {"judge": "judged", "diary": "written"}.get(args.command)
+    if done and isinstance(_last[0], dict) and _last[0].get("failed") and not _last[0].get(done):
+        partial = True
     runlog.record(cfg, args.command, not partial, _last[0], started)
 
 def _search(args: argparse.Namespace, cfg) -> None:
