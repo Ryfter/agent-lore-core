@@ -74,6 +74,7 @@ def _blank_sidecars(con, machine: str, agent: str, rel: str, dest: Path, when: d
 # One row per snapshot written with its tables dropped. A copy made before that (a plain file copy) has no row,
 # so it is snapshotted again even though the source looks unchanged. Bump to force that again.
 _SANITIZER = 1
+DATABASES = (".db", ".vscdb", ".sqlite", ".sqlite3")
 _SANITIZED = "CREATE TABLE IF NOT EXISTS sanitized (machine TEXT, agent TEXT, rel_path TEXT, version INT, PRIMARY KEY (machine, agent, rel_path))"
 
 
@@ -135,7 +136,19 @@ def _drop_tables(con: sqlite3.Connection, tables: tuple[str, ...]) -> None:
         con.execute(f"DROP TABLE IF EXISTS {_quote(table)}")
     con.commit()
 
-def _snapshot(path: Path, tmp: Path, drop: tuple[str, ...]) -> None:
+def _drop_all_but(con: sqlite3.Connection, keep: tuple[str, ...]) -> None:
+    """Drop every table, view and trigger except the `keep` tables. Search (virtual) tables go first: dropping
+    one takes its own shadow tables with it."""
+    for kind, name in con.execute("SELECT type, name FROM sqlite_master WHERE type IN ('view', 'trigger')").fetchall():
+        con.execute(f"DROP {kind.upper()} IF EXISTS {_quote(name)}")
+    virtual = [r[0] for r in con.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE 'CREATE VIRTUAL%'").fetchall()]
+    _drop_tables(con, tuple(t for t in virtual if t not in keep))
+    rest = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+    _drop_tables(con, tuple(t for t in rest if t not in keep and not t.startswith("sqlite_")))
+
+
+def _snapshot(path: Path, tmp: Path, drop: tuple[str, ...], keep: tuple[str, ...] = ()) -> None:
     """Read-only backup of a live SQLite DB into `tmp`, with `drop` tables removed and the space reclaimed."""
     src = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
     try:
@@ -145,8 +158,11 @@ def _snapshot(path: Path, tmp: Path, drop: tuple[str, ...]) -> None:
             dst.execute("PRAGMA secure_delete=ON")
             src.backup(dst)
             _drop_tables(dst, drop)
+            if keep:
+                _drop_all_but(dst, keep)
             dst.execute("VACUUM")
-            left = {r[0] for r in dst.execute("SELECT name FROM sqlite_master WHERE type='table'")} & set(drop)
+            there = {r[0] for r in dst.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            left = there & set(drop) | ({t for t in there - set(keep) if not t.startswith("sqlite_")} if keep else set())
             if left:
                 raise RuntimeError(f"tables survived the drop: {sorted(left)}")
         finally:
@@ -169,13 +185,14 @@ def _copy(path: Path, dest: Path) -> str:
     return digest
 
 
-def _collect_snapshot(path: Path, dest: Path, drop: tuple[str, ...], old_sha: str | None) -> str | None:
+def _collect_snapshot(path: Path, dest: Path, drop: tuple[str, ...], old_sha: str | None,
+                      keep: tuple[str, ...] = ()) -> str | None:
     """Snapshot into dest and return its sha256, or None when the content equals old_sha (nothing moved)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".snapshot.tmp")
     try:
         tmp.unlink(missing_ok=True)
-        _snapshot(path, tmp, drop)
+        _snapshot(path, tmp, drop, keep)
         digest = _sha256(tmp)
         if digest == old_sha and dest.exists():
             return None
@@ -253,11 +270,11 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
                         "SELECT size, mtime_ns, sha256 FROM collected WHERE machine = ? AND agent = ? AND rel_path = ?",
                         [cfg.machine, src.agent, rel_s],
                     ).fetchone()
-                    stale = bool(src.drop_tables) and con.execute(
+                    stale = bool(src.drop_tables or src.keep_tables) and con.execute(
                         "SELECT 1 FROM sanitized WHERE machine = ? AND agent = ? AND rel_path = ? AND version = ?",
                         [cfg.machine, src.agent, rel_s, _SANITIZER]).fetchone() is None
                     here = cfg.data_dir / "raw" / cfg.machine / src.agent / rel
-                    database = path.name.endswith((".db", ".vscdb"))
+                    database = path.name.endswith(DATABASES)
                     plain = None if src.snapshot else path
                     if row is not None and not stale and here.exists() and int(row[0]) == size and int(row[1]) == mtime_ns:
                         if database:
@@ -269,10 +286,11 @@ def collect(cfg: Config, sources: list[SourceDef] | None = None, home: Path | No
                     if src.require_table and not _has_table(path, src.require_table):
                         continue  # not a chat database this version understands; keep whatever was copied before
                     if src.snapshot:
-                        digest = _collect_snapshot(path, dest, src.drop_tables, row[2] if row and not stale else None)
+                        digest = _collect_snapshot(path, dest, src.drop_tables, row[2] if row and not stale else None,
+                                                   src.keep_tables)
                         _blank_sidecars(con, cfg.machine, src.agent, rel_s, dest, datetime.now(timezone.utc), week,
                                         travel=digest is not None)
-                        if src.drop_tables:
+                        if src.drop_tables or src.keep_tables:
                             con.execute("INSERT OR REPLACE INTO sanitized VALUES (?, ?, ?, ?)",  # only once both are done
                                         [cfg.machine, src.agent, rel_s, _SANITIZER])
                         if digest is None:  # same content: just refresh the signature so the cheap check skips next time

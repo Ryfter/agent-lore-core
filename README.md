@@ -147,6 +147,7 @@ Four ideas, in order of importance:
 | `collect` | Copies new or changed history files into `raw/<machine>/<agent>/`, skipping files whose size and modification time are unchanged. | no |
 | `archive` | Writes the week's new files to `archive/<machine>/YYYY-Www.tar.zst`. | no |
 | `push`, `pull`, `inbox`, `unpack` | Move archives from other machines to the archive host (they send over ssh, the host fetches, or a drop-box repository) and unpack them. | no |
+| `uncollected` | Lists chat histories on this machine that no source collects. | no |
 | `ingest` | Parses every agent's format into sessions, turns and tool calls in DuckDB. Known secret patterns are removed first. | no |
 | `detect` | Rules flag candidate problems: repeated failures, rework, permission denials, corrections and more. | no |
 | `judge` | A model reads each flag with its surrounding turns and says whether it was a real problem and what kind. | yes |
@@ -472,7 +473,10 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
   up in the report.
 - **It needs volume.** A pattern needs to repeat to show. A few sessions a week will not produce much.
 - **Only agents it can read.** Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor, OpenCode and Command Code today. It also backs up
-  Copilot CLI, Muse and Pi history, but does not read it into the database yet. Adding a reader means a
+  Copilot, Muse, Pi, Perplexity, T3 Code, VS Code chat, LM Studio, Unsloth Studio and a few other histories, but does
+  not read those into the database yet. Once a week it looks for chat-like files that nothing collects and lists them in
+  the report (`agent-lore uncollected` shows them at any time). From databases that also hold sign-ins, only the chat
+  tables are copied. Adding a reader means a
   source definition and a parser (see [docs/architecture.md](docs/architecture.md)).
 - **An ssh archive host must run Windows** (PowerShell). Other systems can use the drop box or run on one machine.
 - **The drop box holds unscrubbed archives** in its git history until the repository is wiped or deleted. History is

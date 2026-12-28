@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from agent_lore.config import Config
+from agent_lore.sources import lmstudio_home
 
 _HEAD = re.compile(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\]\s*\[(\w+)\](.*)")
 _MODEL = re.compile(r"\[([^\]]+)\] (.*)")
@@ -268,11 +269,8 @@ def scan_unsloth(db: Path) -> list[dict]:
 
 
 def lmstudio_logs(home: Path | None = None) -> Path:
-    """LM Studio's server logs. Its folder can live elsewhere, and then a pointer file in the home folder says where."""
-    home = home or Path.home()
-    pointer = home / ".lmstudio-home-pointer"
-    moved = pointer.read_text(encoding="utf-8-sig", errors="replace").strip() if pointer.is_file() else ""
-    return (Path(moved) if moved else home / ".lmstudio") / "server-logs"
+    """LM Studio's server logs, wherever its folder is."""
+    return lmstudio_home(home) / "server-logs"
 
 
 def _save(cfg: Config, tool: str, found: list[dict]) -> dict:

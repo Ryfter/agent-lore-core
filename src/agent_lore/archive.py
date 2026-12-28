@@ -2,14 +2,17 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import sqlite3
+import tempfile
 import tarfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
 import zstandard
 
 from agent_lore.config import Config
-from agent_lore.collect import is_temp, open_state
+from agent_lore.collect import DATABASES, is_temp, open_state
 
 def current_week() -> str:
     iso = datetime.now(timezone.utc).isocalendar()
@@ -30,7 +33,7 @@ def _ensure_ledger(con, cfg: Config) -> None:
                     [cfg.machine, path.name.removesuffix(".tar.zst"), written])
 
 
-_DATABASES = (".db", ".vscdb")
+_DATABASES = DATABASES
 
 
 def _read(path: Path):
@@ -62,6 +65,40 @@ def _family(name: str) -> str:
     return base if base.endswith(_DATABASES) else name
 
 
+# Large chat databases that change every day and only gain rows. Keeping each older copy would fill the disk, so
+# one is kept only when the newer copy has fewer rows in some table.
+_GROWING = ("t3/", "cursor_sdk/")
+
+
+def _row_counts(tar, member) -> dict[str, int] | None:
+    """{table: rows} of a database member, or None when it cannot be read."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "member.db"
+        with path.open("wb") as fh:
+            shutil.copyfileobj(tar.extractfile(member), fh)
+        try:
+            with closing(sqlite3.connect(path)) as con:
+                names = [r[0] for r in con.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND sql NOT LIKE 'CREATE VIRTUAL%'")]
+                return {n: con.execute(f'SELECT count(*) FROM "{n.replace(chr(34), "")}"').fetchone()[0] for n in names}
+        except sqlite3.Error:
+            return None
+
+
+def _grown(old: Path, new: Path, names: set[str]) -> set[str]:
+    """Those of `names` whose copy in `new` has at least as many rows in every table as the copy in `old`."""
+    before = {m.name: _row_counts(t, m) for t, m in _read(old) if m.name in names}
+    held = set()
+    for tar, m in _read(new):
+        was = before.get(m.name)
+        if was is None:
+            continue
+        now = _row_counts(tar, m)
+        if now is not None and all(now.get(table, 0) >= rows for table, rows in was.items()):
+            held.add(m.name)
+    return held
+
+
 def _superseded(old: Path, new: Path) -> set[str]:
     """Members of `old` whose content `new` does not hold. A transcript that only grew is held; a database or
     any other file that changed is not. Raises when `old` cannot be read."""
@@ -75,6 +112,10 @@ def _superseded(old: Path, new: Path) -> set[str]:
         appended = m.name.endswith(".jsonl") and m.size > size
         if (m.size == size or appended) and _hashes(tar.extractfile(m), (size,))[size] == sha:
             held.add(m.name)
+    growing = {name for name in was if name not in held and name.startswith(_GROWING) and name.endswith(DATABASES)}
+    if growing:
+        held |= _grown(old, new, growing)
+        held |= {name + "-wal" for name in held if name in growing}
     lost = {_family(name) for name, (size, _) in was.items() if name not in held and size}
     return {name for name in was if _family(name) in lost}
 

@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None, served: bool = False) -> None:
     sub.add_parser("push", help="send this machine's archives to the archive host")
     sub.add_parser("pull", help="archive host: fetch producers' archives over ssh (pull_from)")
     sub.add_parser("inbox", help="archive host: take archives out of the drop-box repo (inbox_repo)")
+    sub.add_parser("uncollected", help="list chat histories on this machine that nothing collects")
     sub.add_parser("unpack", help="archive host: unpack other machines' archives for ingest")
     sub.add_parser("ingest")
     sub.add_parser("restore", help="rebuild the file ledger from raw/ and archive/ after losing state/")
@@ -231,6 +232,9 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace, cfg) ->
                "errors": result.errors})
         if result.errors:
             sys.exit(1)
+    elif args.command == "uncollected":
+        from agent_lore.discovery import scan
+        _emit(scan())
     elif args.command == "inbox":
         from agent_lore.inbox import receive
         result = receive(cfg)

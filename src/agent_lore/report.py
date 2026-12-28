@@ -177,6 +177,25 @@ def _outcomes(cfg: Config, now: datetime) -> list[str]:
     return out
 
 
+def _uncollected(con) -> list[str]:
+    """Chat-shaped files each machine's last weekly scan found that nothing collects; NEW if no earlier week had it."""
+    weeks: dict[str, list[list[dict]]] = {}
+    for machine, blob in con.execute("SELECT machine, manifest FROM context_snapshots ORDER BY machine, iso_week").fetchall():
+        found = json.loads(blob).get("uncollected")
+        if found is not None:
+            weeks.setdefault(machine, []).append(found)
+    rows = []
+    for machine, history in weeks.items():
+        before = {f["folder"] for week in history[:-1] for f in week}
+        rows += [[machine, f["folder"] + ("" if f["folder"] in before or len(history) == 1 else " **NEW**"),
+                  f["files"], f["example"]] for f in history[-1]]
+    if not rows:
+        return []
+    return ["## Chat history not being collected", "",
+            "These look like chats and no source covers them. Add one, or list them as ignored.", "",
+            *_table(["machine", "folder", "files", "for example"], rows), ""]
+
+
 def _stage_rows(cfg: Config, now: datetime) -> list[list]:
     week = runlog.recent(cfg, 7, now)
     ever = runlog.last_by_stage(cfg, now=now)
@@ -215,6 +234,7 @@ def build(cfg: Config, now: datetime | None = None) -> str:
         ).fetchone()
         lines += ["", f"Database: {totals[0]:,} sessions, {totals[1]:,} turns, {totals[2]:,} tool calls, "
                   f"{totals[3]:,} flags.", ""]
+        lines += _uncollected(con)
         ensure_schema(con)
         if cfg.judge_name:
             judged = con.execute("SELECT count(*) FROM incidents WHERE judge = ? AND prompt_version = ?",

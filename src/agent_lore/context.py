@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from agent_lore import discovery
 from agent_lore.config import Config
 
 SCHEMA = 1
@@ -128,7 +129,8 @@ def _dev_repos(cfg: Config) -> list[Path]:
         found.extend(child for child in children if (child / ".git").exists())
     return found
 
-def build_manifest(cfg: Config, home: Path | None = None, run: Runner | None = None) -> dict:
+def build_manifest(cfg: Config, home: Path | None = None, run: Runner | None = None,
+                   unseen: list[dict] | None = None) -> dict:
     """The manifest as a dict. `run` runs a command (argv, timeout=) and is a seam for tests."""
     home = Path.home() if home is None else home
     run = _run if run is None else run
@@ -162,6 +164,8 @@ def build_manifest(cfg: Config, home: Path | None = None, run: Runner | None = N
         "agents": agents,
         "repos": repos,
         "files": files,
+        # Chat histories nothing collects. The scan is slow, so a week's manifest keeps its first answer.
+        "uncollected": discovery.scan(home) if unseen is None else unseen,
     }
 
 def _same(a: dict, b: dict) -> bool:
@@ -173,13 +177,18 @@ def manifest_path(cfg: Config, iso_week: str) -> Path:
 
 def write_manifest(cfg: Config, iso_week: str, home: Path | None = None, run: Runner | None = None) -> tuple[Path, bool]:
     """Write this week's manifest; returns (path, wrote). wrote is False when the file already says the same."""
-    manifest = build_manifest(cfg, home=home, run=run)
-    manifest["iso_week"] = iso_week
     path = manifest_path(cfg, iso_week)
     try:
-        if _same(json.loads(path.read_text()), manifest):
-            return path, False
+        before = json.loads(path.read_text())
     except (OSError, ValueError):
+        before = None
+    unseen = before.get("uncollected") if isinstance(before, dict) else None
+    manifest = build_manifest(cfg, home=home, run=run, unseen=unseen)
+    manifest["iso_week"] = iso_week
+    try:
+        if before is not None and _same(before, manifest):
+            return path, False
+    except (OSError, ValueError, AttributeError):
         pass
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")

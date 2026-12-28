@@ -258,5 +258,7 @@ def test_opencode_is_a_snapshot_source_that_drops_credential_tables(tmp_path):
     assert _rels("opencode", home) == {"opencode.db"}   # auth.json is never collected; -wal is read via backup
 
 def test_live_databases_with_secrets_are_snapshots_that_drop_them():
-    assert [(s.agent, s.drop_tables[0]) for s in SOURCES if s.snapshot and s.agent == "cursor"] == [("cursor", "ItemTable")]
-    assert [s.agent for s in SOURCES if s.snapshot] == ["opencode", "cursor"]
+    assert [(s.agent, s.drop_tables[0]) for s in SOURCES if s.drop_tables and s.agent == "cursor"] == [("cursor", "ItemTable")]
+    assert [s.agent for s in SOURCES if s.drop_tables] == ["opencode", "cursor"]
+    # Every other database that holds sign-ins beside its chats lists what to keep instead.
+    assert all(s.keep_tables for s in SOURCES if s.snapshot and s.agent not in ("opencode", "cursor", "cursor_sdk"))  # sdk: chats only
