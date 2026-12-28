@@ -26,6 +26,9 @@ _IGNORE = (
     ".claude/projects/*",                 # anything there that is not a .jsonl session
     ".gemini/antigravity*/brain/*",
     ".codex/*.sqlite", ".codex/sqlite/*",  # indexes of the sessions that are collected
+    ".gemini/antigravity*/code_tracker/*",  # snapshots of project files
+    "*/Cursor/User/globalStorage/conversation-search.db", "*/Cursor/molten/*",  # search indexes
+    "*/projecth/status/*",             # which sessions are running, no chat
     ".llm-bench-local/*",                  # benchmark data, not a tool's history
 )
 _CHAT = re.compile(rb'"(?:role|type)"\s*:\s*"(?:user|assistant)(?:_message|\.message)?"')

@@ -217,6 +217,15 @@ SOURCES = [
     # Omi's agent chats only. Its other database records real-life talk, which is not collected.
     SourceDef("omi_agent", _app_data("Omi/AgentRuntime"), ["*/omi-agentd.sqlite3"], snapshot=True,
               keep_tables=("sessions", "surface_conversations", "conversation_turns")),
+    SourceDef("strata", _home_roots("~/.strata/data"),
+              ["chats/*.json", "agent/home/sessions/**/*.zstd",
+               "agent/home/storages/session_projcache/sessions/*.json"]),
+    SourceDef("grok_bot", _home_roots("~/.grok/agent-host-daemon"), ["projects/*/agent-transcripts/**/*.jsonl"]),
+    SourceDef("anythingllm", _app_data("anythingllm-desktop/storage"), ["anythingllm.db"], snapshot=True,
+              keep_tables=("workspaces", "workspace_threads", "workspace_chats")),
+    # Antigravity run by the Infinitary app, one folder per account.
+    SourceDef("gemini", _app_data("infinitary/work/accounts/google-antigravity/*/home/.gemini/antigravity-cli"),
+              _GEMINI_INCLUDE, _GEMINI_EXCLUDE, subdir="infinitary"),
     # Every prompt typed, kept by the CLI apart from the sessions: it outlives a session file that was deleted.
     SourceDef("prompt_history", _home_roots("~/.claude", "~/.codex"), ["history.jsonl"]),
 ]

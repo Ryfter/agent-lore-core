@@ -153,3 +153,42 @@ def test_cursor_sdk_stores_are_backed_up_without_being_parsed(tmp_path):
 
     assert collect(cfg, SOURCES, home=home).copied == 1
     assert ingest(cfg)["errors"] == 0
+
+
+def test_stores_the_first_weekly_scan_found_are_collected(tmp_path):
+    home, cfg = tmp_path / "home", _cfg(tmp_path)
+    account = "infinitary/work/accounts/google-antigravity/a1/" + "home"  # the account's own folder, not a user's
+    history = f"{account}/.gemini/antigravity-cli/history.jsonl"
+    for rel in (".strata/data/chats/s_1.json", ".strata/data/agent/" + "home/sessions/a/b/s.zstd",
+                ".grok/agent-host-daemon/projects/p/agent-transcripts/i/i.jsonl",
+                f"Library/Application Support/{history}", f"AppData/Roaming/{history}", f".config/{history}"):
+        _file(home, rel)
+    _file(home, ".strata/data/agent/settings/web/p.yaml", "api_key: x")
+    for base in ("Library/Application Support", "AppData/Roaming", ".config"):
+        _db(home, f"{base}/anythingllm-desktop/storage/anythingllm.db", workspace_chats="hi", system_settings="key")
+
+    result = collect(cfg, SOURCES, home=home)
+
+    raw = cfg.data_dir / "raw" / "host"
+    assert not result.errors and result.copied == 5  # this platform's app-data copy of the two app stores
+    assert not list(raw.rglob("p.yaml"))
+    store, = raw.rglob("anythingllm.db")
+    assert _tables(store) == {"workspace_chats"}
+    assert discovery.scan(home / "nothing-here") == []
+
+
+def test_an_unreadable_folder_link_does_not_lose_the_manifest(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    real = Path.is_dir
+
+    def blocked(self, *args, **kwargs):
+        if self.name == "rules":
+            raise OSError("[WinError 448] untrusted mount point")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_dir", blocked)
+
+    path, wrote = context.write_manifest(_cfg(tmp_path), "2026-W52", home=tmp_path, run=lambda *a, **kw: None)
+
+    assert wrote and path.is_file()

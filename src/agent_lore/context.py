@@ -96,7 +96,11 @@ def _global_files(home: Path) -> tuple[list[dict], list[Path]]:
         if not rel.endswith("/"):
             files.append(_file_entry(path, shown))
             continue
-        if not path.is_dir():
+        try:
+            is_folder = path.is_dir()
+        except OSError:  # Windows refuses to follow some folder links in an ssh login
+            is_folder = False
+        if not is_folder:
             files.append({"path": shown, "present": False})
             continue
         real = path.resolve()
