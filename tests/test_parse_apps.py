@@ -211,3 +211,9 @@ def test_cursor_failures_are_read_from_the_outcome_noted_beside_the_result(tmp_p
     got = parsers.PARSERS["cursor"](store)
 
     assert [c.is_error for c in got.tool_calls] == [True, True, False]
+
+
+def test_copilot_shell_tools_count_as_shell_on_every_platform():
+    from agent_lore.parsers.model import tool_class
+
+    assert {tool_class(n) for n in ("powershell", "read_powershell", "bash", "read_bash")} == {"shell"}

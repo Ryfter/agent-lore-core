@@ -56,6 +56,8 @@ _CLASS = {
         "run_terminal_command", "run_command", "Shell", "AwaitShell", "execute_pwsh", "execute_bash", "shell_command",
         "run_terminal_command_v2", "run_terminal_cmd",
         "shell_output", "kill_shell",  # Command Code
+        "powershell", "read_powershell", "write_powershell", "stop_powershell",  # Copilot on Windows
+        "read_bash", "write_bash", "stop_bash",  # Copilot
     },
     "search": {
         "Grep", "Glob", "LS", "search", "find", "list_dir", "grep", "grep_search", "find_by_name", "rg",
