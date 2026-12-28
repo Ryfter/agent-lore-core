@@ -6,6 +6,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -172,6 +173,17 @@ def _tool_error(part: dict, text: str) -> bool:
     return text.lstrip().startswith("Error running tool:")
 
 
+def _noted_failure(message: dict) -> bool:
+    """Cursor notes a tool's outcome beside the message: `isError`, or a `failure` or `error` instead of `success`."""
+    options = message.get("providerOptions")
+    cursor = options.get("cursor") if isinstance(options, dict) else None
+    note = cursor.get("highLevelToolCallResult") if isinstance(cursor, dict) else None
+    if not isinstance(note, dict):
+        return False
+    output = note.get("output")
+    return note.get("isError") is True or (isinstance(output, dict) and ("failure" in output or "error" in output))
+
+
 def _result_text(value: object) -> str:
     if isinstance(value, str):
         return value
@@ -226,7 +238,8 @@ def _load(path: Path) -> tuple[dict, dict[str, bytes]]:
     return (meta if isinstance(meta, dict) else {}), blobs
 
 
-def parse_cursor(path: Path) -> ParseResult:
+def parse_cursor(path: Path, find_root: Callable[[str], str | None] | None = None) -> ParseResult:
+    """`find_root(agent id)` is for a store that does not record its own newest tree (Cursor's SDK agents)."""
     session_fallback = path.parent.name
     try:
         meta, blobs = _load(path)
@@ -348,7 +361,7 @@ def parse_cursor(path: Path) -> ParseResult:
                     continue
                 trimmed = _trim(text)
                 call.result_text = trimmed
-                if _tool_error(part, text):
+                if _tool_error(part, text) or _noted_failure(obj):
                     call.is_error = True
                     call.error_text = trimmed
             return
@@ -383,7 +396,7 @@ def parse_cursor(path: Path) -> ParseResult:
 
     # Every snapshot of the conversation is its own root. The latest root drops history after a summary
     # or a rewind, so walk all parentless roots oldest first and emit each message the first time it appears.
-    root = meta.get("latestRootBlobId")
+    root = meta.get("latestRootBlobId") or (find_root(session_id) if find_root else None)
     if not isinstance(root, str) or not root:
         bad_lines += 1
     else:

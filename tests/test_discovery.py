@@ -150,9 +150,9 @@ def test_a_chat_database_that_only_grew_leaves_no_extra_archive_copy(tmp_path):
     assert len(list(folder.glob("*.kept-*"))) == 1
 
 
-def test_cursor_sdk_stores_are_backed_up_without_being_parsed(tmp_path):
+def test_a_cursor_sdk_index_is_backed_up_without_being_parsed(tmp_path):
     home, cfg = tmp_path / "home", _cfg(tmp_path)
-    _db(home, ".cursor/projects/p/sdk-agent-store/h/agents/a/store.db", blobs="x", meta="y")
+    _db(home, ".cursor/projects/p/sdk-agent-store/h/index.db", agents="x", runs="y")
 
     assert collect(cfg, SOURCES, home=home).copied == 1
     assert ingest(cfg)["errors"] == 0

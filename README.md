@@ -5,7 +5,7 @@ helps you fix it, and tells you whether the fix worked.**
 
 ![The weekly pipeline: collect, archive, push, unpack, ingest, detect, judge, patterns, propose, review, outcomes, report](docs/img/pipeline.svg)
 
-It reads the conversation history that Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor, OpenCode and Command Code already keep on
+It reads the conversation history that Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor, OpenCode, Command Code and several smaller tools already keep on
 your disk, copies it somewhere safe before the agents purge it, finds the places where an agent wasted your time (failed
 tool calls, retry loops, rework, permission walls), has a local model judge which of those were real, groups the real
 ones into recurring patterns, and drafts a small fix for the worst ones. You review each fix. Later it measures whether
@@ -472,9 +472,10 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 - **The judge is a model.** It is checked against your own labels, not assumed correct. Rules that are mostly noise show
   up in the report.
 - **It needs volume.** A pattern needs to repeat to show. A few sessions a week will not produce much.
-- **Only agents it can read.** Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor, OpenCode and Command Code today. It also backs up
-  Copilot, Muse, Pi, Perplexity, T3 Code, VS Code chat, LM Studio, Unsloth Studio and a few other histories, but does
-  not read those into the database yet. Once a week it looks for chat-like files that nothing collects and lists them in
+- **Only agents it can read.** Claude Code, Codex, Gemini/Antigravity, Grok, Kiro, Cursor (CLI, editor and SDK agents),
+  OpenCode, Command Code, Copilot CLI, Perplexity Computer, Pi, LM Studio, Unsloth Studio, AnythingLLM and Omi's agent
+  chats today. It also backs up T3 Code, VS Code chat, Muse, Strata and a few other histories without reading them into
+  the database. Once a week it looks for chat-like files that nothing collects and lists them in
   the report (`agent-lore uncollected` shows them at any time). From databases that also hold sign-ins, only the chat
   tables are copied. Adding a reader means a
   source definition and a parser (see [docs/architecture.md](docs/architecture.md)).

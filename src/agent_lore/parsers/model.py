@@ -49,6 +49,7 @@ _CLASS = {
         "search_replace", "write", "write_to_file", "StrReplace", "ApplyPatch", "Delete",
         "fs_write", "str_replace", "replace_file_content", "multi_replace_file_content", "delete_file", "edit_file_v2",
         "edit", "patch", "multiedit",  # OpenCode (lowercase)
+        "create", "str_replace_editor",  # Copilot
     },
     "shell": {
         "Bash", "bash", "shell", "exec_command", "PowerShell", "local_shell", "write_stdin",
@@ -62,7 +63,7 @@ _CLASS = {
         "glob", "list",  # OpenCode
         "read_directory",  # Command Code
     },
-    "web": {"WebFetch", "WebSearch", "web_search", "web__run", "web_fetch", "search_web", "remote_web_search", "read_url_content", "webfetch", "websearch"},
+    "web": {"WebFetch", "WebSearch", "web_search", "web__run", "web_fetch", "search_web", "remote_web_search", "read_url_content", "webfetch", "websearch", "fetch_url"},
     "subagent": {
         "Agent", "Task", "spawn_agent", "spawn_subagent", "SendMessage", "send_message", "wait_agent",
         "list_agents", "ListAgents", "followup_task", "invoke_subagent", "invoke_sub_agent", "subagent_response",

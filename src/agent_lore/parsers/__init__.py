@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
+from agent_lore.parsers.apps import (parse_anythingllm, parse_copilot, parse_grok_bot, parse_kiro_cli_db,
+                                     parse_lmstudio, parse_omi_agent, parse_perplexity, parse_pi, parse_unsloth)
 from agent_lore.parsers.claude_code import parse_claude_code
 from agent_lore.parsers.codex import parse_codex
 from agent_lore.parsers.commandcode import parse_commandcode
@@ -52,6 +57,48 @@ def parse_kiro(path: Path) -> ParseResult:
     return _parse_kiro_cli(path)
 
 
+def _sdk_index(path: Path) -> Path:
+    return path.parents[2] / "index.db"  # <workspace>/index.db beside <workspace>/agents/<id>/store.db
+
+
+def parse_cursor_sdk(path: Path) -> ParseResult:
+    """Cursor's SDK agents keep the CLI's store, but note its newest tree and folder in an index beside it."""
+    folders: list[str] = []
+
+    def find_root(agent_id: str) -> str | None:
+        try:
+            with closing(sqlite3.connect(f"{_sdk_index(path).resolve().as_uri()}?mode=ro", uri=True)) as con:
+                row = con.execute("SELECT workspace_ref, latest_checkpoint_ref_json FROM agents WHERE agent_id = ?",
+                                  (agent_id,)).fetchone()
+            if not row:
+                return None
+            folders.append(row[0])
+            return json.loads(row[1] or "{}").get("blobId")
+        except (sqlite3.Error, ValueError):
+            return None  # without the index the reader reports the store itself
+
+    found = _parse_cursor_store(path, find_root)
+    return replace(found, agent="cursor_sdk", cwd=found.cwd or next(iter(folders), None))
+
+
+def _cursor_sdk_companions(path: Path) -> list[Path]:
+    return [*_cursor_companions(path), _sdk_index(path)]
+
+
+# One database holding every chat: only the file of this exact name, never a kept-back older copy.
+_APP_DATABASES = {"kiro_cli_db": "data.sqlite3", "anythingllm": "anythingllm.db", "unsloth": "studio.db",
+                  "omi_agent": "omi-agentd.sqlite3"}
+_APP_FILES: dict[str, Callable[[Path], bool]] = {
+    "perplexity": lambda p: p.suffix == ".jsonl" and p.name != "tasks.jsonl",
+    "copilot": lambda p: p.name == "events.jsonl",
+    "pi": lambda p: p.suffix == ".jsonl",
+    "lmstudio": lambda p: p.name.endswith(".conversation.json"),
+    "grok_bot": lambda p: p.suffix == ".jsonl",
+    "cursor_sdk": lambda p: p.name == "store.db",
+    **{agent: (lambda p, name=name: p.name == name) for agent, name in _APP_DATABASES.items()},
+}
+
+
 PARSERS = {
     "claude_code": parse_claude_code,
     "codex": parse_codex,
@@ -61,14 +108,25 @@ PARSERS = {
     "cursor": parse_cursor,
     "opencode": parse_opencode,
     "commandcode": parse_commandcode,
+    "perplexity": parse_perplexity,
+    "copilot": parse_copilot,
+    "pi": parse_pi,
+    "lmstudio": parse_lmstudio,
+    "grok_bot": parse_grok_bot,
+    "cursor_sdk": parse_cursor_sdk,
+    "kiro_cli_db": parse_kiro_cli_db,
+    "anythingllm": parse_anythingllm,
+    "unsloth": parse_unsloth,
+    "omi_agent": parse_omi_agent,
 }
 # gemini 3: any model step after a planner step is its tool output (was GENERIC only); conversation .db files.
 # claude_code 4, codex 4, grok 3: tool classes for TaskCreate/TaskUpdate, shell_command, view_image and
 # get_command_or_subagent_output (classes are set at parse time).
 # codex 5: apply_patch file names stop at an escaped line break.
+# cursor 4: a tool's failure is also read from the outcome Cursor notes beside the message.
 # claude_code 5, cursor 3: compact summaries and "[Request interrupted by user…]" lines are injected, not human.
-PARSER_VERSION = {"claude_code": 5, "codex": 5, "grok": 3, "gemini": 3, "kiro": 2, "cursor": 3, "opencode": 1,
-                  "commandcode": 1}
+PARSER_VERSION = {"claude_code": 5, "codex": 5, "grok": 3, "gemini": 3, "kiro": 2, "cursor": 4, "opencode": 1,
+                  "commandcode": 1, **dict.fromkeys(_APP_FILES, 1)}
 
 
 def _peek_native_id(agent: str, path: Path) -> str:
@@ -232,6 +290,7 @@ SESSION_FILE: dict[str, Callable[[Path], bool]] = {
     "cursor": _cursor_session,
     "opencode": _opencode_session,
     "commandcode": _commandcode_session,
+    **_APP_FILES,
 }
 NATIVE_ID: dict[str, Callable[[Path], str]] = {
     "claude_code": _claude_native_id,
@@ -241,6 +300,9 @@ NATIVE_ID: dict[str, Callable[[Path], str]] = {
     "kiro": _kiro_native_id,
     "cursor": _cursor_native_id,
     "opencode": _opencode_native_id,
+    "copilot": lambda p: p.parent.name,
+    "cursor_sdk": lambda p: p.parent.name,
+    **{agent: (lambda p, name=name: name) for agent, name in _APP_DATABASES.items()},
 }
 COMPANIONS: dict[str, Callable[[Path], list[Path]]] = {
     "claude_code": _no_companions,
@@ -249,6 +311,7 @@ COMPANIONS: dict[str, Callable[[Path], list[Path]]] = {
     "gemini": _gemini_companions,
     "kiro": _kiro_companions,
     "cursor": _cursor_companions,
+    "cursor_sdk": _cursor_sdk_companions,
 }
 
 
