@@ -69,7 +69,7 @@ def _pattern_notes(cfg: Config) -> list[dict] | None:
                WHERE p.sessions > 1 ORDER BY p.score DESC, p.pattern_id""").fetchall()
         items = []
         for pid, category, tool, signature, incidents, sessions, weekly, score, first, last, summary in rows:
-            def joined(column: str, table: str = "sessions s ON s.sid = pi.sid") -> list[str]:
+            def joined(column: str, table: str = "sessions s ON s.sid = pi.sid", pid: str = pid) -> list[str]:
                 return _list(con.execute(f"SELECT {column} FROM pattern_incidents pi JOIN {table} "
                                          "WHERE pi.pattern_id = ?", [pid]).fetchall())
 

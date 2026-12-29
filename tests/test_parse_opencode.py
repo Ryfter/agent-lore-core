@@ -2,7 +2,6 @@
 import json
 import sqlite3
 import warnings
-from dataclasses import replace
 from pathlib import Path
 
 from agent_lore.collect import collect

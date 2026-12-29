@@ -232,7 +232,7 @@ def _pattern(con, pattern_id: str) -> dict | None:
         return None
     keys = ("pattern_id", "category", "tool_class", "signature", "incidents", "sessions", "project_list", "agents",
             "rules", "weekly", "score", "aliases", "summary")
-    return dict(zip(keys, row))
+    return dict(zip(keys, row, strict=True))
 
 
 def _examples(con, pattern_id: str) -> list[tuple[str, int, int]]:

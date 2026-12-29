@@ -58,7 +58,7 @@ def message(buf: object) -> list[tuple[int, int, int | bytes]]:
 def every(buf: object, *path: int) -> list[int | bytes]:
     """Every value at a field path, e.g. every(step, 20, 7) is each tool call of a planner step."""
     values: list[int | bytes] = [bytes(buf)] if isinstance(buf, (bytes, bytearray)) else []
-    for depth, number in enumerate(path):
+    for number in path:
         found: list[int | bytes] = []
         for value in values:
             if not isinstance(value, bytes):

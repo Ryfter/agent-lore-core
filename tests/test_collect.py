@@ -35,7 +35,6 @@ def test_exclude_globs(tmp_path):
 
 # --- SQLite snapshot mode (read-only copy, credential tables dropped) ---
 import sqlite3
-from pathlib import Path
 
 SECRET = "sk-PLANTED-SECRET-0123456789"
 DB_ROOTS = {p: ["~/.local/share/opencode"] for p in ("darwin", "linux", "win32")}

@@ -138,7 +138,7 @@ def _rescrub_stored(con: duckdb.DuckDBPyConnection) -> None:
                 rows = con.execute(f"SELECT t.rowid, {names} FROM {table} t JOIN sessions s ON s.sid = t.sid "
                                    "WHERE s.raw_path = ?", [raw]).fetchall()
                 for rowid, *values in rows:
-                    clean = [fn(value) for fn, value in zip(columns.values(), values)]
+                    clean = [fn(value) for fn, value in zip(columns.values(), values, strict=True)]
                     if clean != values:
                         sets = ", ".join(f"{name} = ?" for name in columns)
                         con.execute(f"UPDATE {table} SET {sets} WHERE rowid = ?", [*clean, rowid])
@@ -424,7 +424,7 @@ def ingest(cfg: Config) -> dict:
         unlisted, owned = _incomplete(cfg, con)
         if unlisted:
             warnings.warn(f"the ledger in state/ is missing {unlisted} files: run `agent-lore restore`. "
-                          "Nothing is pruned or replaced until then")
+                          "Nothing is pruned or replaced until then", stacklevel=2)
             counts["errors"] += 1
         for item in items:
             version = PARSER_VERSION[item.agent]
@@ -478,7 +478,7 @@ def ingest(cfg: Config) -> dict:
             try:
                 keep = _cut_short(con, raw, results)
                 if keep:
-                    warnings.warn(f"{raw} now holds less than the database for {sorted(keep)}; the stored turns are kept")
+                    warnings.warn(f"{raw} now holds less than the database for {sorted(keep)}; the stored turns are kept", stacklevel=2)
                 n_turns, n_calls = _write(con, cfg, item, results, digest, version, file_cwd, file_sig, keep)
             except Exception as exc:
                 counts["errors"] += 1

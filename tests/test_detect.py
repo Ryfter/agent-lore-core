@@ -32,7 +32,6 @@ def test_window_text_is_scrubbed(tmp_path):
     w = build_window(con, sid, 0, 0)
     assert "ghp_" not in w and "[REDACTED]" in w
 def test_reingest_drops_stale_flags(tmp_path):
-    from agent_lore.parsers import PARSER_VERSION
     cfg = setup_db(tmp_path); ingest(cfg); run_rules(cfg)
     con = connect(cfg)
     assert con.execute("select count(*) from flags").fetchone()[0] > 0

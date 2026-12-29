@@ -346,3 +346,33 @@ def test_a_context_summary_is_injected_not_human():
     summary = "Your conversation was summarized due to context constraints. Here is the summary of the conversation so far:"
     assert _classify_user(summary)[1] == "injected"
     assert _classify_user("<user_query>Keep going</user_query>") == ("Keep going", "human")
+
+
+def _without_a_tree(path: Path, noted: dict, *messages: bytes) -> None:
+    _write_store(
+        path,
+        {"agentId": "agent-3", "latestRootBlobId": "", "createdAt": 1756958400000},
+        {_digest(message): message for message in messages},
+    )
+    path.with_name("meta.json").write_text(json.dumps(noted), encoding="utf-8")
+
+
+def test_a_chat_that_was_never_sent_is_empty_not_unreadable(tmp_path):
+    path = tmp_path / "box" / "store.db"
+    _without_a_tree(path, {"hasConversation": False}, _msg("system", "You are a coding agent."))
+    result = parse_cursor(path)
+    assert (result.turns, result.bad_lines, result.session_id) == ([], 0, "agent-3")
+
+
+@pytest.mark.parametrize(
+    ("noted", "reply"),
+    [
+        ({"hasConversation": True}, False),
+        ({}, False),
+        ({"hasConversation": False}, True),  # a reply is there, whatever the note says
+    ],
+)
+def test_a_lost_tree_is_still_reported(tmp_path, noted, reply):
+    path = tmp_path / "box" / "store.db"
+    _without_a_tree(path, noted, _msg("assistant" if reply else "system", "Done."))
+    assert parse_cursor(path).bad_lines == 1

@@ -22,7 +22,8 @@ import duckdb
 
 from agent_lore.config import Config
 from agent_lore.db import connect
-from agent_lore.modelload import CONTEXT_TOKENS, ensure_loaded as _ensure_loaded, lms as _lms
+from agent_lore.modelload import CONTEXT_TOKENS as CONTEXT_TOKENS  # re-exported: eval/sweep.py imports it here
+from agent_lore.modelload import ensure_loaded as _ensure_loaded, lms as _lms
 from agent_lore.detect import build_window
 from agent_lore.judge.base import Judge, JudgeResult
 from agent_lore.judge.grokcli import GrokCLIJudge
@@ -275,7 +276,7 @@ def _run(cfg: Config, result: JudgeRun, limit: int | None, make, make_mixed, rec
                 [sha, name, PROMPT_VERSION],
             ).fetchone()
             if hit:
-                answers = dict(zip(("real_problem", "category", "cost", "root_cause"), hit))
+                answers = dict(zip(("real_problem", "category", "cost", "root_cause"), hit[:4], strict=True))
                 _store(con, flag_id, name, sha, answers, "cache", 0.0, hit[4])
                 result.cached += 1
                 continue

@@ -331,7 +331,7 @@ def test_a_missing_parent_is_not_replaced_by_its_subagent(tmp_path):
 
 
 def test_a_clean_database_copy_carries_an_empty_wal_to_the_archive_host(tmp_path):
-    from agent_lore.collect import collect, open_state
+    from agent_lore.collect import collect
     cfg, home = _database(tmp_path)
     collect(cfg, [_PLAIN], home=home)
     wal = cfg.data_dir / "raw" / cfg.machine / "gemini" / "conversations" / "a.db-wal"

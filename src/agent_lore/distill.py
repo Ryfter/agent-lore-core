@@ -26,7 +26,7 @@ from agent_lore.judge.lmstudio import _prompt
 from agent_lore.judge.questions import STANDARD_QUESTIONS
 
 FIRST, SECOND = "jev-latest", "grok-cli"
-_COST = dict(zip(range(1, 6), ("trivial", "minor", "moderate", "major", "severe")))
+_COST = dict(zip(range(1, 6), ("trivial", "minor", "moderate", "major", "severe"), strict=True))
 
 
 def export(cfg: Config, n: int, evalsets: list[Path], out: Path | None = None, seed: int = 11) -> Path:

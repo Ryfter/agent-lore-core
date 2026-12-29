@@ -90,7 +90,7 @@ def _calls(cfg: Config, name: str) -> list[dict]:
     finally:
         con.close()
     keys = ("sid", "agent", "tool_class", "key_arg", "input_json", "result_text", "ts", "is_error", "seq", "turn_seq", "mine")
-    calls = [dict(zip(keys, row), name=name) for row in rows]
+    calls = [dict(zip(keys, row, strict=True), name=name) for row in rows]
     for call in calls:
         call["at"] = _when(call.pop("ts"))
     return sorted((c for c in calls if c["at"]), key=lambda c: (c["at"], c["sid"], c["turn_seq"] or 0, c["seq"] or 0))

@@ -92,7 +92,7 @@ def _collect(cfg: Config) -> tuple[list[tuple], list[tuple]]:
         note(sid, when)
 
     diary_n: dict[str, int] = {}
-    for sid, day, summary, first_at, last_at in diaries:
+    for sid, _day, summary, first_at, last_at in diaries:
         if sid not in known:
             continue
         text = _summary_text(summary)

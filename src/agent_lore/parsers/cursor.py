@@ -238,6 +238,17 @@ def _load(path: Path) -> tuple[dict, dict[str, bytes]]:
     return (meta if isinstance(meta, dict) else {}), blobs
 
 
+def _never_sent(path: Path, blobs: dict[str, bytes]) -> bool:
+    """A chat opened and never sent has no tree: Cursor says so in meta.json, and no reply was saved."""
+    try:
+        noted = json.loads(path.with_name("meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(noted, dict) or noted.get("hasConversation") is not False:
+        return False
+    return not any((_as_message(data) or {}).get("role") in {"assistant", "tool"} for data in blobs.values())
+
+
 def parse_cursor(path: Path, find_root: Callable[[str], str | None] | None = None) -> ParseResult:
     """`find_root(agent id)` is for a store that does not record its own newest tree (Cursor's SDK agents)."""
     session_fallback = path.parent.name
@@ -398,7 +409,8 @@ def parse_cursor(path: Path, find_root: Callable[[str], str | None] | None = Non
     # or a rewind, so walk all parentless roots oldest first and emit each message the first time it appears.
     root = meta.get("latestRootBlobId") or (find_root(session_id) if find_root else None)
     if not isinstance(root, str) or not root:
-        bad_lines += 1
+        if not _never_sent(path, blobs):
+            bad_lines += 1
     else:
         kids: dict[str, list[str]] = {}
         for bid, data in blobs.items():

@@ -6,7 +6,6 @@ has. Nothing already on disk or already registered is changed.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from pathlib import Path
 
 import tarfile
 import zstandard

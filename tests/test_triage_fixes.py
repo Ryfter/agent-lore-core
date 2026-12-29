@@ -2,7 +2,6 @@
 derived text that a scrubber change did not reach."""
 import json
 from contextlib import closing
-from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
@@ -14,7 +13,6 @@ from agent_lore.db import connect
 from agent_lore.ingest import ingest
 from agent_lore.judge import pipeline
 from agent_lore.sources import SourceDef
-from agent_lore.unpack import unpack
 
 SECRET = "QzSyntheticTriageKeyFghJkl"
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)

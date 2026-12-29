@@ -77,7 +77,7 @@ def test_missing_things_are_recorded_absent_not_errors(tmp_path):
     assert m["machine"] == "laptop" and m["schema"] == 1 and m["os"]["system"]
 
 
-def test_symlinked_rules_resolve_into_their_repo(tmp_path):
+def test_symlinked_rules_resolve_into_their_repo(tmp_path, symlinks):
     home = tmp_path / "home"
     rules_repo = tmp_path / "ProjectA"
     head = _repo(rules_repo)

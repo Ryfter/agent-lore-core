@@ -73,7 +73,7 @@ def test_a_secret_in_json_typed_or_returned_by_a_tool_is_removed():
         assert clean.endswith(('"}', "thanks"))  # the quoting around it survives
 
 
-def test_a_leftover_temp_file_is_replaced_not_reused(tmp_path):
+def test_a_leftover_temp_file_is_replaced_not_reused(tmp_path, symlinks):
     src, dest, outside = tmp_path / "src", tmp_path / "dest", tmp_path / "outside"
     src.write_text("new")
     outside.write_text("untouched")
